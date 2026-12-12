@@ -16,8 +16,10 @@ import numpy as np
 import cv2
 from PIL import Image
 
-# (key, korean name, english name, group) in PSD order, top -> bottom
-LAYERS = [
+# (key, korean name, english name, group) in PSD order, top -> bottom.
+# Coarse version: the hair is first labelled as front / side / back masses and
+# split into strand parts at the end (HAIR_PARTS below).
+BASE_LAYERS = [
     ("moonpin", "머리장식_달핀", "Acc_MoonPin", "머리장식"),
     ("hairbow", "머리장식_리본매듭", "Acc_HairBow", "머리장식"),
     ("ribbontail", "머리장식_리본꼬리", "Acc_HairRibbonTail", "머리장식"),
@@ -74,7 +76,51 @@ LAYERS = [
     ("back_low_L", "뒷머리_하_L", "BackHair_Low_L", "뒷머리"),
     ("back_low_R", "뒷머리_하_R", "BackHair_Low_R", "뒷머리"),
 ]
+BIDX = {k: i + 1 for i, (k, *_) in enumerate(BASE_LAYERS)}
+
+# fine hair parts: coarse hair key -> its group of strand parts (top -> bottom)
+HAIR_GROUP = {"bangs_C": "front", "bangs_L": "front", "bangs_R": "front", "side_L": "side_L", "side_R": "side_R",
+              "back_up": "back", "back_mid_L": "back", "back_mid_R": "back", "back_low_L": "back",
+              "back_low_R": "back"}
+HAIR_PARTS = {
+    "front": [("bangs_C", "앞머리_중앙", "Bangs_C", "앞머리"),
+              ("bangs_L1", "앞머리_L1", "Bangs_L1", "앞머리"),
+              ("bangs_R1", "앞머리_R1", "Bangs_R1", "앞머리"),
+              ("bangs_L2", "앞머리_L2", "Bangs_L2", "앞머리"),
+              ("bangs_R2", "앞머리_R2", "Bangs_R2", "앞머리"),
+              ("bangs_L3", "앞머리_L3", "Bangs_L3", "앞머리"),
+              ("bangs_R3", "앞머리_R3", "Bangs_R3", "앞머리")],
+    "side_L": [("side_L_up", "옆머리_L_상", "SideHair_L_Upper", "옆머리"),
+               ("side_L_low", "옆머리_L_하", "SideHair_L_Lower", "옆머리")],
+    "side_R": [("side_R_up", "옆머리_R_상", "SideHair_R_Upper", "옆머리"),
+               ("side_R_low", "옆머리_R_하", "SideHair_R_Lower", "옆머리")],
+    "back": [("back_top", "뒷머리_상", "BackHair_Top", "뒷머리"),
+             ("back_L_in_up", "뒷머리_L_안쪽_상", "BackHair_L_Inner_Up", "뒷머리/뒷머리_L"),
+             ("back_L_in_low", "뒷머리_L_안쪽_하", "BackHair_L_Inner_Low", "뒷머리/뒷머리_L"),
+             ("back_L_out_up", "뒷머리_L_바깥_상", "BackHair_L_Outer_Up", "뒷머리/뒷머리_L"),
+             ("back_L_out_low", "뒷머리_L_바깥_하", "BackHair_L_Outer_Low", "뒷머리/뒷머리_L"),
+             ("back_R_in_up", "뒷머리_R_안쪽_상", "BackHair_R_Inner_Up", "뒷머리/뒷머리_R"),
+             ("back_R_in_low", "뒷머리_R_안쪽_하", "BackHair_R_Inner_Low", "뒷머리/뒷머리_R"),
+             ("back_R_out_up", "뒷머리_R_바깥_상", "BackHair_R_Outer_Up", "뒷머리/뒷머리_R"),
+             ("back_R_out_low", "뒷머리_R_바깥_하", "BackHair_R_Outer_Low", "뒷머리/뒷머리_R")],
+}
+
+
+def _final_layers():
+    out, done = [], set()
+    for row in BASE_LAYERS:
+        g = HAIR_GROUP.get(row[0])
+        if g is None:
+            out.append(row)
+        elif g not in done:
+            out.extend(HAIR_PARTS[g])
+            done.add(g)
+    return out
+
+
+LAYERS = _final_layers()            # what the PSD contains
 IDX = {k: i + 1 for i, (k, *_) in enumerate(LAYERS)}
+HAIR_KEYS = {k for parts in HAIR_PARTS.values() for k, *_ in parts} | {"ahoge"}
 
 H, W = 3840, 2880
 CX = 1450  # body centre line (x) in the upscaled frame
@@ -122,10 +168,13 @@ POLY = {
     "sleeve_L_low": [(2780, 2790), (2570, 2880), (2340, 2945), (2100, 2925), (2200, 2990), (2340, 3150),
                      (2460, 3330), (2640, 3330), (2750, 3150), (2790, 2950)],
     # garment outlines used to swallow SAM holes (sheer fabric showing hair)
+    # bell sleeves: the outer side follows the sheer sleeve's drawn edge (hair outside it is hair)
     "sleeve_R_zone": [(700, 1960), (1060, 1980), (1130, 2400), (1150, 2800), (1140, 3110), (560, 3060),
-                      (300, 3000), (130, 2850), (200, 2500), (420, 2150)],
+                      (300, 3000), (130, 2850), (90, 2800), (108, 2722), (195, 2580), (295, 2470), (395, 2370),
+                      (485, 2255), (605, 2060)],
     "sleeve_L_zone": [(2200, 1960), (1880, 1980), (1830, 2400), (1800, 2800), (1840, 3120), (2380, 3080),
-                      (2620, 3000), (2800, 2860), (2720, 2500), (2480, 2150)],
+                      (2560, 3010), (2700, 2935), (2765, 2830), (2782, 2790), (2722, 2655), (2510, 2478),
+                      (2235, 2305), (2290, 2220), (2335, 2100)],
     "skirt_zone": [(1180, 2440), (1780, 2440), (2050, 2700), (2240, 3000), (2240, 3390), (700, 3390),
                    (700, 3000), (900, 2700)],
     "face_zone": [(1150, 640), (1850, 640), (1860, 1050), (1700, 1180), (1500, 1240), (1300, 1180),
@@ -163,6 +212,181 @@ def clean(m, close=0, open_=0, fill=False, min_area=0):
         keep[1:] = st[1:, cv2.CC_STAT_AREA] >= min_area
         m = keep[lab].astype(np.uint8)
     return m.astype(bool)
+
+
+def ribbon_tail(g):
+    """Hair-ribbon tail: the wide light strip, the dark spangled strip and the short strip from the knot."""
+    return clean(g("ribbontail") | g("ribbontail_B") | g("ribbontail_C"), close=15, min_area=400)
+
+
+def sheer_mask(mask_dir):
+    """Sheer garments (background / hair show through): sleeves, ribbon tail, skirt layers."""
+    g = lambda n: load(mask_dir, n)  # noqa: E731
+    m = np.zeros((H, W), bool)
+    for s in ("R", "L"):
+        sl = clean(g("sleeve_" + s), close=25, min_area=3000)
+        m |= clean(sl, fill=True) & poly_mask(f"sleeve_{s}_zone")
+        m |= poly_mask(f"sleeve_{s}_low") & ~clean(g("hand_" + s), close=7)
+        m |= clean(g("bandruffle_" + s), close=15, fill=True)
+    m |= ribbon_tail(g)
+    m |= clean(g("skirt_front"), close=31, min_area=5000) & poly_mask("skirt_zone")
+    m |= poly_mask("skirt_back_R") | poly_mask("skirt_back_L") | poly_mask("skirt_back_mid")
+    return m
+
+
+# ------------------------------------------------------------ hair strand split
+# Each hair mass is cut into strand parts by coarse zones; the cut lines are then
+# moved onto the drawn strand outlines by a marker watershed on the line art
+# (seeds = zone interiors farther than BAND px from any other zone).
+BAND = 40
+FRONT_PIVOT = (1475, 235)       # parting on the crown: bangs strands fan out from here
+# sector cuts (degrees, image y down, 90 = straight down), left (char R) -> right (char L)
+FRONT_CUTS = [("bangs_R3", 131.0), ("bangs_R2", 117.0), ("bangs_R1", 100.0), ("bangs_C", 80.0),
+              ("bangs_L1", 64.0), ("bangs_L2", 45.0), ("bangs_L3", -90.0)]
+GROUP_BAND = 30                 # px each side of a hair-group border that may move onto a line
+FLAT_ELEV = 0.5                 # elevation below this = no drawn line (staircase smoothing)
+SIDE_CUT_Y = 1800               # side locks: upper (cheek / chest) / lower (curls)
+BACK_CUT_Y = 2150               # back wings: upper / lower
+HEAD_POLY = [(1000, 150), (1900, 150), (1980, 450), (1990, 950), (1880, 1200), (1450, 1280), (1050, 1200),
+             (930, 950), (940, 450)]
+# middle line of each back-hair wing: outer waves on one side, inner hair (next to body/arm) on the other
+MEDIAL_R = [(820, 1250), (760, 1450), (660, 1650), (560, 1850), (470, 2050), (370, 2300), (280, 2550), (220, 2900)]
+MEDIAL_L = [(2000, 1250), (2060, 1400), (2200, 1600), (2350, 1800), (2480, 2000), (2580, 2200), (2650, 2450),
+            (2700, 2700), (2720, 2900)]
+
+
+def hair_elevation(U):
+    """Line-art strength: drawn strand outlines are dark thin lines and colour edges."""
+    lum = U @ np.array([0.299, 0.587, 0.114], np.float32)
+    gs = cv2.GaussianBlur(U, (0, 0), 1.2)
+    gx = cv2.Sobel(gs, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gs, cv2.CV_32F, 0, 1, ksize=3)
+    grad = np.sqrt((gx ** 2 + gy ** 2).sum(2))
+    dark = np.maximum(cv2.blur(lum, (15, 15)) - lum, 0)
+    return grad / np.percentile(grad, 99) + 2 * dark / max(np.percentile(dark, 99), 1e-6)
+
+
+def hair_zones(group):
+    """Coarse zone mask per strand part of a hair group (same order as HAIR_PARTS)."""
+    yy, xx = np.mgrid[0:H, 0:W]
+    if group == "front":
+        ang = np.degrees(np.arctan2(yy - FRONT_PIVOT[1], xx - FRONT_PIVOT[0]))
+        ang[ang < -90] += 360                          # up-left continues past 180
+        z, prev = {}, 400.0
+        for k, cut in FRONT_CUTS:
+            z[k] = (ang < prev) & (ang >= cut)
+            prev = cut
+        return [z[k] for k, *_ in HAIR_PARTS["front"]]
+    if group in ("side_L", "side_R"):
+        return [yy < SIDE_CUT_Y, yy >= SIDE_CUT_Y]
+    head = poly_mask_pts(HEAD_POLY)
+    outer = {"R": poly_mask_pts([(0, 900), (820, 900)] + MEDIAL_R + [(220, 3840), (0, 3840)]),
+             "L": poly_mask_pts([(W, 900), (2000, 900)] + MEDIAL_L + [(2720, 3840), (W, 3840)])}
+    up = yy < BACK_CUT_Y
+    zones = [head]
+    for s in ("L", "R"):
+        side = ~head & ((xx >= CX) if s == "L" else (xx < CX))
+        zones += [side & ~outer[s] & up, side & ~outer[s] & ~up, side & outer[s] & up, side & outer[s] & ~up]
+    return zones
+
+
+def poly_mask_pts(pts):
+    m = np.zeros((H, W), np.uint8)
+    cv2.fillPoly(m, [np.array(pts, np.int32)], 1)
+    return m.astype(bool)
+
+
+def split_group(gmask, zones, elev):
+    """Marker watershed of one hair mass into its strand parts -> int map (part number 1..n, 0 outside)."""
+    from skimage.segmentation import watershed
+    ys, xs = np.nonzero(gmask)
+    if len(ys) == 0:
+        return np.zeros((H, W), np.int32)
+    y0, y1 = max(ys.min() - 2, 0), min(ys.max() + 3, H)
+    x0, x1 = max(xs.min() - 2, 0), min(xs.max() + 3, W)
+    gm = gmask[y0:y1, x0:x1]
+    markers = np.zeros(gm.shape, np.int32)
+    zc = [z[y0:y1, x0:x1] for z in zones]
+    for j, z in enumerate(zc):
+        inner = cv2.distanceTransform(z.astype(np.uint8), cv2.DIST_L2, 5) > BAND
+        markers[gm & inner] = j + 1
+    out = watershed(elev[y0:y1, x0:x1], markers, mask=gm)
+    # islands without a seed: the zone they lie in
+    miss = gm & (out == 0)
+    for j, z in enumerate(zc):
+        out[miss & z] = j + 1
+    full = np.zeros((H, W), np.int32)
+    full[y0:y1, x0:x1] = out
+    return full
+
+
+def refine_boundaries(part, mask, elev, band=GROUP_BAND):
+    """Move the borders between the labels of `part` (inside `mask`) onto the drawn lines nearby:
+    marker watershed seeded with each label's pixels farther than `band` px from the others."""
+    from skimage.segmentation import watershed
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return part
+    y0, y1 = max(ys.min() - 2, 0), min(ys.max() + 3, H)
+    x0, x1 = max(xs.min() - 2, 0), min(xs.max() + 3, W)
+    sub, m = part[y0:y1, x0:x1], mask[y0:y1, x0:x1]
+    markers = np.zeros(sub.shape, np.int32)
+    vals = [v for v in np.unique(sub[m]) if v != 0]
+    for v in vals:
+        other = (m & (sub != v) & (sub != 0)).astype(np.uint8)
+        far = cv2.distanceTransform(1 - other, cv2.DIST_L2, 5) > band
+        markers[m & (sub == v) & far] = v
+    out = watershed(elev[y0:y1, x0:x1], markers, mask=m)
+    out[m & (out == 0)] = sub[m & (out == 0)]
+    full = part.copy()
+    full[y0:y1, x0:x1][m] = out[m]
+    return full
+
+
+def smooth_flat(part, mask, elev, flat=FLAT_ELEV, sigma=10):
+    """On flat (line-free) stretches the watershed border follows its flooding order and comes out
+    as a staircase: there, take the majority label of the neighbourhood instead."""
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return part
+    y0, y1 = max(ys.min() - 2, 0), min(ys.max() + 3, H)
+    x0, x1 = max(xs.min() - 2, 0), min(xs.max() + 3, W)
+    sub, m = part[y0:y1, x0:x1], mask[y0:y1, x0:x1]
+    vals = [v for v in np.unique(sub[m]) if v != 0]
+    if len(vals) < 2:
+        return part
+    score = np.stack([cv2.GaussianBlur((m & (sub == v)).astype(np.float32), (0, 0), sigma) for v in vals])
+    maj = np.asarray(vals)[score.argmax(0)]
+    edge = cv2.morphologyEx(sub.astype(np.uint8), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+    zone = cv2.dilate((edge & m).astype(np.uint8), np.ones((2 * sigma + 1,) * 2, np.uint8)) > 0
+    sel = m & zone & (elev[y0:y1, x0:x1] < flat)
+    out = part.copy()
+    out[y0:y1, x0:x1][sel] = maj[sel]
+    return out
+
+
+def tidy_parts(part, gmask, min_area=400):
+    """Small detached bits of a strand part join the strand part they touch most."""
+    out = part.copy()
+    for v in np.unique(part[gmask]):
+        if v == 0:
+            continue
+        n, lab, st, _ = cv2.connectedComponentsWithStats((part == v).astype(np.uint8), connectivity=8)
+        if n <= 2:
+            continue
+        biggest = 1 + np.argmax(st[1:, cv2.CC_STAT_AREA])
+        for i in range(1, n):
+            if i == biggest or st[i, cv2.CC_STAT_AREA] >= min_area:
+                continue
+            x, y, w, h, _ = st[i]
+            sl = (slice(max(y - 2, 0), y + h + 2), slice(max(x - 2, 0), x + w + 2))
+            comp = lab[sl] == i
+            ring = cv2.dilate(comp.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~comp
+            nb = out[sl][ring]
+            nb = nb[(nb != 0) & (nb != v)]
+            if len(nb):
+                out[sl][comp] = np.bincount(nb).argmax()
+    return out
 
 
 LAYERS_SMALL = ("brow_L", "brow_R", "crease_L", "lashup_L", "lashlow_L", "hilite_L", "iris_L", "white_L",
@@ -215,6 +439,9 @@ def merge_fragments(label, keep_small, min_area):
 
 
 def main():
+    if sys.argv[1] == "--sheer-only":          # parts_masks.py --sheer-only MASK_DIR OUT.png
+        Image.fromarray((sheer_mask(sys.argv[2]) * 255).astype(np.uint8)).save(sys.argv[3])
+        return
     up_path, cut_path, mask_dir, out_dir = sys.argv[1:5]
     pad_top, pad_side = 240, 120
     U = np.asarray(Image.open(up_path).convert("RGB"), np.float32) / 255.0
@@ -228,8 +455,8 @@ def main():
     M = {}
     g = lambda n: load(mask_dir, n)  # noqa: E731
     M["moonpin"] = clean(g("moonpin"), close=5)
-    M["hairbow"] = clean(g("hairbow") | g("hairflowers"), close=7)
-    M["ribbontail"] = clean(g("ribbontail"), close=15, min_area=400)
+    M["hairbow"] = clean(g("hairbow") | g("hairflowers") | g("hairbow_low"), close=7)
+    M["ribbontail"] = ribbon_tail(g)
     M["earring_L"] = clean(g("earring_L"), close=5)
     M["earring_R"] = clean(g("earring_R"), close=5)
     M["ahoge"] = clean(g("ahoge"), close=5)
@@ -331,50 +558,95 @@ def main():
     M["back_low_L"] = (yy >= 2560) & (xx >= CX)
 
     label = np.zeros((H, W), np.uint8)
-    for k, *_ in LAYERS:
+    for k, *_ in BASE_LAYERS:
         m = M[k] & fg & (label == 0)
-        label[m] = IDX[k]
+        label[m] = BIDX[k]
 
     # hair pixels on the face that no front-hair mask caught -> nearest of
     # bangs / side hair / face
-    head = (yy < 1060) & (xx > 1100) & (xx < 1860) & (label == IDX["back_up"])
+    head = (yy < 1060) & (xx > 1100) & (xx < 1860) & (label == BIDX["back_up"])
     head &= poly_mask("face_zone") | (yy < 700)
-    near_set = [IDX[k] for k in ("bangs_C", "bangs_L", "bangs_R", "side_L", "side_R", "face")]
+    near_set = [BIDX[k] for k in ("bangs_C", "bangs_L", "bangs_R", "side_L", "side_R", "face")]
     label[head] = nearest_label(label, head, near_set)[head]
 
     # merge small fragments of large parts into the neighbour they touch most
     # (before the strand / fringe passes below, whose thin pieces must survive)
-    small_ok = {IDX[k] for k in LAYERS_SMALL}
+    small_ok = {BIDX[k] for k in LAYERS_SMALL}
     label = merge_fragments(label, small_ok, min_area=900)
 
     # thin lavender hair strands lying over the face skin -> nearest front/side hair
     eye_guard = cv2.dilate((g("eye_R") | g("eye_L")).astype(np.uint8), np.ones((31, 31), np.uint8)).astype(bool)
     loc_face = cv2.blur(lum, (25, 25))
-    strands = (label == IDX["face"]) & (yy < 1000) & ~eye_guard & (
+    strands = (label == BIDX["face"]) & (yy < 1000) & ~eye_guard & (
         (B - R > 0.02) | ((lum < loc_face - 0.05) & (yy < 940) & (xx > 1180) & (xx < 1820)))
     strands = clean(strands, close=3)
-    hair_set = [IDX[k] for k in ("bangs_C", "bangs_L", "bangs_R", "side_L", "side_R")]
+    hair_set = [BIDX[k] for k in ("bangs_C", "bangs_L", "bangs_R", "side_L", "side_R")]
     label[strands] = nearest_label(label, strands, hair_set)[strands]
 
     # anti-aliased line remnants around the eyes (lash / lid / crease fringes
     # that the colour rules left on the skin) -> nearest eye line or hair, so
     # the face layer gets clean skin underpaint there when the eyes close
-    fm = (label == IDX["face"]).astype(np.float32)
+    fm = (label == BIDX["face"]).astype(np.float32)
     loc_skin = cv2.blur(lum * fm, (31, 31)) / np.maximum(cv2.blur(fm, (31, 31)), 1e-3)
     for s in ("R", "L"):
         zone = cv2.dilate((g("eye_" + s) | poly_mask("crease_" + s)).astype(np.uint8),
                           np.ones((61, 61), np.uint8)).astype(bool) & (yy < 1000)
-        fringe = (label == IDX["face"]) & zone & (lum < 0.93) & (
+        fringe = (label == BIDX["face"]) & zone & (lum < 0.93) & (
             (lum < loc_skin - 0.04) | (R - B < 0.005))
         fringe = clean(fringe, close=3)
-        line_set = [IDX[k + "_" + s] for k in ("lashup", "lashlow", "crease", "white", "brow")] + hair_set
+        line_set = [BIDX[k + "_" + s] for k in ("lashup", "lashlow", "crease", "white", "brow")] + hair_set
         label[fringe] = nearest_label(label, fringe, line_set)[fringe]
-    # remaining bluish (hair-coloured) pixels on the upper face -> nearest hair
-    blu = (label == IDX["face"]) & (yy < 1000) & (R - B < 0.0) & (lum < 0.93)
+    # remaining bluish (hair-coloured) pixels anywhere on the face (skin is R > B) -> nearest
+    # hair, the back hair included: dark hair behind the ear / jaw is not face
+    blu = (label == BIDX["face"]) & (R - B < 0.0) & (lum < 0.93)
     blu = clean(blu, close=3)
-    label[blu] = nearest_label(label, blu, hair_set)[blu]
+    label[blu] = nearest_label(label, blu, hair_set + [BIDX["back_up"]])[blu]
+
+    # ---- hair: coarse masses -> strand parts; plus the hair seen through sheer
+    # garments (kept in the garment layer, recorded as "behind" for the hair layer)
+    sheer_keys = ("sleeve_R", "sleeve_L")      # ribbon tail: own pattern too strong
+    sheer_vis = np.isin(label, [BIDX[k] for k in sheer_keys])
+    from cutout import bg_field
+    Bf = bg_field(U, A == 0)
+    Us = cv2.bilateralFilter(U, 9, 0.04, 3)
+    dbg = np.linalg.norm(Us - Bf, axis=2)
+    mu = cv2.blur(Us, (21, 21))
+    tex = np.sqrt(np.maximum(cv2.blur(Us ** 2, (21, 21)) - mu ** 2, 0).sum(2))
+    bg_like = (dbg < 0.06) & (tex < 0.012)          # flat, (veiled) background coloured
+    # (above the embroidered sleeve hems, whose own pattern would read as hair)
+    behind_hair = sheer_vis & (R - B < -0.03) & ~bg_like & ~((lum > 0.94) & (sat < 0.05)) & (yy > 900) & (yy < 2760)
+    behind_hair = clean(behind_hair, open_=3, min_area=200)
+
+    elev = hair_elevation(U)
+    final = np.zeros((H, W), np.uint8)
+    for k, *_ in BASE_LAYERS:
+        if k not in HAIR_GROUP:
+            final[label == BIDX[k]] = IDX[k]
+    behind = np.zeros((H, W), np.uint8)
+    # the borders between hair groups (front / side_L / side_R / back) come from polygons and
+    # SAM masks: move them onto the drawn strand lines nearby as well
+    gnum = {g: i + 1 for i, g in enumerate(HAIR_PARTS)}
+    gmap = np.zeros((H, W), np.int32)
+    for k, g in HAIR_GROUP.items():
+        gmap[label == BIDX[k]] = gnum[g]
+    hair_any = gmap > 0
+    gmap = refine_boundaries(gmap, hair_any, elev)
+    gmap = smooth_flat(gmap, hair_any, elev)
+    gmap = tidy_parts(gmap, hair_any)
+    for grp, parts in HAIR_PARTS.items():
+        gvis = gmap == gnum[grp]
+        gall = gvis | (behind_hair if grp == "back" else np.zeros_like(gvis))
+        part = split_group(gall, hair_zones(grp), elev)
+        part = smooth_flat(part, gall, elev)
+        part = tidy_parts(part, gall)
+        for j, (k, *_) in enumerate(parts):
+            final[gvis & (part == j + 1)] = IDX[k]
+            if grp == "back":
+                behind[behind_hair & (part == j + 1)] = IDX[k]
+    label = final
 
     os.makedirs(out_dir, exist_ok=True)
+    Image.fromarray(behind).save(os.path.join(out_dir, "behind.png"))
     Image.fromarray(label).save(os.path.join(out_dir, "labels.png"))
     json.dump([{"key": k, "ko": ko, "en": en, "group": gr, "index": IDX[k],
                 "pixels": int((label == IDX[k]).sum())} for k, ko, en, gr in LAYERS],

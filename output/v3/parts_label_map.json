@@ -1,0 +1,522 @@
+[
+ {
+  "key": "moonpin",
+  "ko": "머리장식_달핀",
+  "en": "Acc_MoonPin",
+  "group": "머리장식",
+  "index": 1,
+  "pixels": 19480
+ },
+ {
+  "key": "hairbow",
+  "ko": "머리장식_리본매듭",
+  "en": "Acc_HairBow",
+  "group": "머리장식",
+  "index": 2,
+  "pixels": 106488
+ },
+ {
+  "key": "ribbontail",
+  "ko": "머리장식_리본꼬리",
+  "en": "Acc_HairRibbonTail",
+  "group": "머리장식",
+  "index": 3,
+  "pixels": 132042
+ },
+ {
+  "key": "earring_L",
+  "ko": "귀걸이_L",
+  "en": "Acc_Earring_L",
+  "group": "귀걸이",
+  "index": 4,
+  "pixels": 6835
+ },
+ {
+  "key": "earring_R",
+  "ko": "귀걸이_R",
+  "en": "Acc_Earring_R",
+  "group": "귀걸이",
+  "index": 5,
+  "pixels": 5294
+ },
+ {
+  "key": "ahoge",
+  "ko": "아호게",
+  "en": "Ahoge",
+  "group": "앞머리",
+  "index": 6,
+  "pixels": 19804
+ },
+ {
+  "key": "bangs_C",
+  "ko": "앞머리_중앙",
+  "en": "Bangs_C",
+  "group": "앞머리",
+  "index": 7,
+  "pixels": 84209
+ },
+ {
+  "key": "bangs_L1",
+  "ko": "앞머리_L1",
+  "en": "Bangs_L1",
+  "group": "앞머리",
+  "index": 8,
+  "pixels": 12924
+ },
+ {
+  "key": "bangs_R1",
+  "ko": "앞머리_R1",
+  "en": "Bangs_R1",
+  "group": "앞머리",
+  "index": 9,
+  "pixels": 33199
+ },
+ {
+  "key": "bangs_L2",
+  "ko": "앞머리_L2",
+  "en": "Bangs_L2",
+  "group": "앞머리",
+  "index": 10,
+  "pixels": 64440
+ },
+ {
+  "key": "bangs_R2",
+  "ko": "앞머리_R2",
+  "en": "Bangs_R2",
+  "group": "앞머리",
+  "index": 11,
+  "pixels": 85495
+ },
+ {
+  "key": "bangs_L3",
+  "ko": "앞머리_L3",
+  "en": "Bangs_L3",
+  "group": "앞머리",
+  "index": 12,
+  "pixels": 88167
+ },
+ {
+  "key": "bangs_R3",
+  "ko": "앞머리_R3",
+  "en": "Bangs_R3",
+  "group": "앞머리",
+  "index": 13,
+  "pixels": 92115
+ },
+ {
+  "key": "side_L_up",
+  "ko": "옆머리_L_상",
+  "en": "SideHair_L_Upper",
+  "group": "옆머리",
+  "index": 14,
+  "pixels": 91731
+ },
+ {
+  "key": "side_L_low",
+  "ko": "옆머리_L_하",
+  "en": "SideHair_L_Lower",
+  "group": "옆머리",
+  "index": 15,
+  "pixels": 130069
+ },
+ {
+  "key": "side_R_up",
+  "ko": "옆머리_R_상",
+  "en": "SideHair_R_Upper",
+  "group": "옆머리",
+  "index": 16,
+  "pixels": 101816
+ },
+ {
+  "key": "side_R_low",
+  "ko": "옆머리_R_하",
+  "en": "SideHair_R_Lower",
+  "group": "옆머리",
+  "index": 17,
+  "pixels": 115567
+ },
+ {
+  "key": "brow_L",
+  "ko": "눈썹_L",
+  "en": "Brow_L",
+  "group": "얼굴",
+  "index": 18,
+  "pixels": 971
+ },
+ {
+  "key": "brow_R",
+  "ko": "눈썹_R",
+  "en": "Brow_R",
+  "group": "얼굴",
+  "index": 19,
+  "pixels": 788
+ },
+ {
+  "key": "crease_L",
+  "ko": "쌍꺼풀_L",
+  "en": "Crease_L",
+  "group": "얼굴/눈_L",
+  "index": 20,
+  "pixels": 1664
+ },
+ {
+  "key": "lashup_L",
+  "ko": "윗속눈썹_L",
+  "en": "LashUpper_L",
+  "group": "얼굴/눈_L",
+  "index": 21,
+  "pixels": 7228
+ },
+ {
+  "key": "lashlow_L",
+  "ko": "아랫속눈썹_L",
+  "en": "LashLower_L",
+  "group": "얼굴/눈_L",
+  "index": 22,
+  "pixels": 1376
+ },
+ {
+  "key": "hilite_L",
+  "ko": "하이라이트_L",
+  "en": "Highlight_L",
+  "group": "얼굴/눈_L",
+  "index": 23,
+  "pixels": 431
+ },
+ {
+  "key": "iris_L",
+  "ko": "눈동자_L",
+  "en": "Iris_L",
+  "group": "얼굴/눈_L",
+  "index": 24,
+  "pixels": 6667
+ },
+ {
+  "key": "white_L",
+  "ko": "흰자_L",
+  "en": "EyeWhite_L",
+  "group": "얼굴/눈_L",
+  "index": 25,
+  "pixels": 3156
+ },
+ {
+  "key": "crease_R",
+  "ko": "쌍꺼풀_R",
+  "en": "Crease_R",
+  "group": "얼굴/눈_R",
+  "index": 26,
+  "pixels": 1575
+ },
+ {
+  "key": "lashup_R",
+  "ko": "윗속눈썹_R",
+  "en": "LashUpper_R",
+  "group": "얼굴/눈_R",
+  "index": 27,
+  "pixels": 5745
+ },
+ {
+  "key": "lashlow_R",
+  "ko": "아랫속눈썹_R",
+  "en": "LashLower_R",
+  "group": "얼굴/눈_R",
+  "index": 28,
+  "pixels": 919
+ },
+ {
+  "key": "hilite_R",
+  "ko": "하이라이트_R",
+  "en": "Highlight_R",
+  "group": "얼굴/눈_R",
+  "index": 29,
+  "pixels": 329
+ },
+ {
+  "key": "iris_R",
+  "ko": "눈동자_R",
+  "en": "Iris_R",
+  "group": "얼굴/눈_R",
+  "index": 30,
+  "pixels": 7125
+ },
+ {
+  "key": "white_R",
+  "ko": "흰자_R",
+  "en": "EyeWhite_R",
+  "group": "얼굴/눈_R",
+  "index": 31,
+  "pixels": 3844
+ },
+ {
+  "key": "mouth",
+  "ko": "입",
+  "en": "Mouth",
+  "group": "얼굴",
+  "index": 32,
+  "pixels": 895
+ },
+ {
+  "key": "mouthinner",
+  "ko": "입안",
+  "en": "MouthInner",
+  "group": "얼굴",
+  "index": 33,
+  "pixels": 0
+ },
+ {
+  "key": "face",
+  "ko": "얼굴",
+  "en": "Face",
+  "group": "얼굴",
+  "index": 34,
+  "pixels": 173014
+ },
+ {
+  "key": "neckbow",
+  "ko": "목리본_보석",
+  "en": "Acc_NeckBow",
+  "group": "목장식",
+  "index": 35,
+  "pixels": 138531
+ },
+ {
+  "key": "choker",
+  "ko": "초커",
+  "en": "Acc_Choker",
+  "group": "목장식",
+  "index": 36,
+  "pixels": 45653
+ },
+ {
+  "key": "cuff_L",
+  "ko": "커프스_L",
+  "en": "Cuff_L",
+  "group": "팔_L",
+  "index": 37,
+  "pixels": 39317
+ },
+ {
+  "key": "band_L",
+  "ko": "소매밴드_L",
+  "en": "SleeveBand_L",
+  "group": "팔_L",
+  "index": 38,
+  "pixels": 74656
+ },
+ {
+  "key": "sleeve_L",
+  "ko": "소매_L",
+  "en": "Sleeve_L",
+  "group": "팔_L",
+  "index": 39,
+  "pixels": 518346
+ },
+ {
+  "key": "hand_L",
+  "ko": "손_L",
+  "en": "Hand_L",
+  "group": "팔_L",
+  "index": 40,
+  "pixels": 62366
+ },
+ {
+  "key": "arm_L",
+  "ko": "팔_L",
+  "en": "Arm_L",
+  "group": "팔_L",
+  "index": 41,
+  "pixels": 0
+ },
+ {
+  "key": "cuff_R",
+  "ko": "커프스_R",
+  "en": "Cuff_R",
+  "group": "팔_R",
+  "index": 42,
+  "pixels": 40824
+ },
+ {
+  "key": "band_R",
+  "ko": "소매밴드_R",
+  "en": "SleeveBand_R",
+  "group": "팔_R",
+  "index": 43,
+  "pixels": 77520
+ },
+ {
+  "key": "sleeve_R",
+  "ko": "소매_R",
+  "en": "Sleeve_R",
+  "group": "팔_R",
+  "index": 44,
+  "pixels": 534206
+ },
+ {
+  "key": "hand_R",
+  "ko": "손_R",
+  "en": "Hand_R",
+  "group": "팔_R",
+  "index": 45,
+  "pixels": 65217
+ },
+ {
+  "key": "arm_R",
+  "ko": "팔_R",
+  "en": "Arm_R",
+  "group": "팔_R",
+  "index": 46,
+  "pixels": 0
+ },
+ {
+  "key": "waistbow",
+  "ko": "허리리본",
+  "en": "Acc_WaistBow",
+  "group": "몸",
+  "index": 47,
+  "pixels": 176054
+ },
+ {
+  "key": "frill_up",
+  "ko": "의상프릴_상",
+  "en": "Frill_Upper",
+  "group": "몸",
+  "index": 48,
+  "pixels": 57651
+ },
+ {
+  "key": "top",
+  "ko": "상의",
+  "en": "Top",
+  "group": "몸",
+  "index": 49,
+  "pixels": 279839
+ },
+ {
+  "key": "neck",
+  "ko": "목",
+  "en": "Neck",
+  "group": "몸",
+  "index": 50,
+  "pixels": 13716
+ },
+ {
+  "key": "body",
+  "ko": "몸",
+  "en": "Body",
+  "group": "몸",
+  "index": 51,
+  "pixels": 232785
+ },
+ {
+  "key": "skirt_front",
+  "ko": "의상프릴_하",
+  "en": "Frill_Lower",
+  "group": "스커트",
+  "index": 52,
+  "pixels": 832399
+ },
+ {
+  "key": "skirt_back",
+  "ko": "스커트_뒷자락",
+  "en": "Skirt_Back",
+  "group": "스커트",
+  "index": 53,
+  "pixels": 771492
+ },
+ {
+  "key": "garter",
+  "ko": "가터",
+  "en": "Acc_Garter",
+  "group": "다리",
+  "index": 54,
+  "pixels": 76342
+ },
+ {
+  "key": "leg_L",
+  "ko": "다리_L",
+  "en": "Leg_L",
+  "group": "다리",
+  "index": 55,
+  "pixels": 120471
+ },
+ {
+  "key": "leg_R",
+  "ko": "다리_R",
+  "en": "Leg_R",
+  "group": "다리",
+  "index": 56,
+  "pixels": 120394
+ },
+ {
+  "key": "back_top",
+  "ko": "뒷머리_상",
+  "en": "BackHair_Top",
+  "group": "뒷머리",
+  "index": 57,
+  "pixels": 123206
+ },
+ {
+  "key": "back_L_in_up",
+  "ko": "뒷머리_L_안쪽_상",
+  "en": "BackHair_L_Inner_Up",
+  "group": "뒷머리/뒷머리_L",
+  "index": 58,
+  "pixels": 204811
+ },
+ {
+  "key": "back_L_in_low",
+  "ko": "뒷머리_L_안쪽_하",
+  "en": "BackHair_L_Inner_Low",
+  "group": "뒷머리/뒷머리_L",
+  "index": 59,
+  "pixels": 151449
+ },
+ {
+  "key": "back_L_out_up",
+  "ko": "뒷머리_L_바깥_상",
+  "en": "BackHair_L_Outer_Up",
+  "group": "뒷머리/뒷머리_L",
+  "index": 60,
+  "pixels": 76045
+ },
+ {
+  "key": "back_L_out_low",
+  "ko": "뒷머리_L_바깥_하",
+  "en": "BackHair_L_Outer_Low",
+  "group": "뒷머리/뒷머리_L",
+  "index": 61,
+  "pixels": 49688
+ },
+ {
+  "key": "back_R_in_up",
+  "ko": "뒷머리_R_안쪽_상",
+  "en": "BackHair_R_Inner_Up",
+  "group": "뒷머리/뒷머리_R",
+  "index": 62,
+  "pixels": 270551
+ },
+ {
+  "key": "back_R_in_low",
+  "ko": "뒷머리_R_안쪽_하",
+  "en": "BackHair_R_Inner_Low",
+  "group": "뒷머리/뒷머리_R",
+  "index": 63,
+  "pixels": 173589
+ },
+ {
+  "key": "back_R_out_up",
+  "ko": "뒷머리_R_바깥_상",
+  "en": "BackHair_R_Outer_Up",
+  "group": "뒷머리/뒷머리_R",
+  "index": 64,
+  "pixels": 98687
+ },
+ {
+  "key": "back_R_out_low",
+  "ko": "뒷머리_R_바깥_하",
+  "en": "BackHair_R_Outer_Low",
+  "group": "뒷머리/뒷머리_R",
+  "index": 65,
+  "pixels": 87407
+ }
+]

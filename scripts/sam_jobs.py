@@ -119,6 +119,14 @@ JOBS = {
     (450, 600, 1150, 1650): [
         ("ribbontail", dict(pos=[(760, 1000), (700, 1250), (850, 1150), (780, 1400), (900, 900)],
                             neg=[(1050, 1200), (550, 1500), (1000, 900)])),
+        # second (dark, spangled) tail strip and the short light strip from the knot: they hang between
+        # hair strands, so the single ribbontail prompt only catches part of them
+        ("ribbontail_B", dict(pos=[(905, 950), (880, 1050), (840, 1200), (800, 1350)],
+                              neg=[(1050, 1200), (700, 1000), (960, 1100)])),
+        ("ribbontail_C", dict(pos=[(960, 880), (950, 1000), (945, 1150)],
+                              neg=[(1050, 1200), (880, 1050), (1020, 950)])),
+        # lower fold of the bow under the flowers (hangs below the hairbow crop's loops)
+        ("hairbow_low", dict(pos=[(870, 760), (930, 820), (960, 900)], neg=[(1050, 900), (800, 700), (1000, 700)])),
     ],
 }
 

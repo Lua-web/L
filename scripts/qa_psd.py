@@ -5,12 +5,13 @@ usage: python3 qa_psd.py PSD CUTOUT OUT_DIR
 import json
 import os
 import sys
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from psd_tools import PSDImage
 
 sys.path.insert(0, os.path.dirname(__file__))
-from parts_masks import LAYERS  # noqa: E402
+from parts_masks import LAYERS, HAIR_KEYS  # noqa: E402
 
 
 def comp_layers(psd, hide=()):
@@ -62,6 +63,16 @@ def main():
     res["composite_rgb_max_err_255"] = round(float(e_rgb[m].max() * 255), 3)
     res["composite_alpha_max_err_255"] = round(float(e_a.max() * 255), 3)
     res["pass_composite"] = res["composite_rgb_max_err_255"] <= 2 and res["composite_alpha_max_err_255"] <= 2
+    # merged image stored in the file (shown by viewers that do not composite layers)
+    merged = np.asarray(psd.topil().convert("RGBA"), np.float32) / 255.0
+    res["merged_image_rgb_max_err_255"] = round(float(np.abs(merged[..., :3] - cut[..., :3]).max(2)[m].max() * 255), 3)
+    res["merged_image_alpha_max_err_255"] = round(float(np.abs(merged[..., 3] - A).max() * 255), 3)
+    res["pass_merged_image"] = res["merged_image_rgb_max_err_255"] <= 2 and res["merged_image_alpha_max_err_255"] <= 2
+    # 11. edge residue: pieces cut off from the figure (stray specks / lines in the background)
+    n, lab, st, _ = cv2.connectedComponentsWithStats((comp[..., 3] > 0.01).astype(np.uint8), connectivity=8)
+    areas = np.sort(st[1:, cv2.CC_STAT_AREA])[::-1]
+    res["detached_pieces"] = int(len(areas) - 1)
+    res["detached_px"] = int(areas[1:].sum())
 
     # 6. halo: edge pixels whose colour is still the background lavender
     B = np.array([199, 202, 238]) / 255.0
@@ -75,8 +86,8 @@ def main():
     eye = {"쌍꺼풀_L", "윗속눈썹_L", "아랫속눈썹_L", "하이라이트_L", "눈동자_L", "흰자_L",
            "쌍꺼풀_R", "윗속눈썹_R", "아랫속눈썹_R", "하이라이트_R", "눈동자_R", "흰자_R", "눈썹_L", "눈썹_R"}
     lids = {"쌍꺼풀_L", "윗속눈썹_L", "아랫속눈썹_L", "쌍꺼풀_R", "윗속눈썹_R", "아랫속눈썹_R"}
-    front = {"아호게", "앞머리_중앙", "앞머리_좌", "앞머리_우", "옆머리_L", "옆머리_R", "머리장식_달핀",
-             "머리장식_리본매듭", "머리장식_리본꼬리", "귀걸이_L", "귀걸이_R"}
+    front = {ko for k, ko, *_ in LAYERS if k == "ahoge" or k.startswith(("bangs_", "side_"))} | {
+        "머리장식_달핀", "머리장식_리본매듭", "머리장식_리본꼬리", "귀걸이_L", "귀걸이_R"}
     views = [("PSD 합성", comp_layers(psd)), ("앞머리·옆머리 숨김", comp_layers(psd, front)),
              ("눈 파츠 전부 숨김 → 피부 밑칠", comp_layers(psd, eye | front)),
              ("속눈썹만 숨김 → 흰자/눈동자 완성형", comp_layers(psd, lids | front))]
@@ -96,7 +107,63 @@ def main():
     for t in tiles:
         sheet.paste(t, (x, 0))
         x += t.width + 10
-    sheet.save(os.path.join(out_dir, "preview_face_check_v2.png"))
+    tag = os.path.splitext(os.path.basename(psd_path))[0].split("_")[-1]
+    sheet.save(os.path.join(out_dir, f"preview_face_check_{tag}.png"))
+
+    # hair check: garments hidden (hair seen through the sheer sleeves is in the hair
+    # layers), and the hair layers alone
+    hair = {ko for k, ko, *_ in LAYERS if k in HAIR_KEYS}
+    cloth = {ko for k, ko, *_ in LAYERS if k.startswith(("sleeve_", "band_", "cuff_", "ribbontail", "hairbow",
+                                                          "moonpin", "skirt_", "frill_", "top", "waistbow",
+                                                          "neckbow", "choker", "earring_"))}
+    allk = {ko for k, ko, *_ in LAYERS} | {"원본_업스케일 (참고)"}
+    hv = [("PSD 합성", comp), ("의상·장식 숨김 (소매 뒤 머리 포함)", comp_layers(psd, cloth)),
+          ("머리카락 레이어만", comp_layers(psd, allk - hair))]
+    tiles = []
+    for t, im in hv:
+        c = im[240:240 + 3300]
+        bg = np.full(c.shape[:2] + (3,), 0.85, np.float32)
+        rgb = c[..., :3] * c[..., 3:4] + bg * (1 - c[..., 3:4])
+        tile = Image.fromarray((rgb * 255).astype(np.uint8)).resize((c.shape[1] // 4, c.shape[0] // 4), Image.LANCZOS)
+        canvas = Image.new("RGB", (tile.width, tile.height + 50), "white")
+        canvas.paste(tile, (0, 50))
+        ImageDraw.Draw(canvas).text((8, 8), t, fill=(0, 0, 0), font=font)
+        tiles.append(canvas)
+    sheet = Image.new("RGB", (sum(t.width for t in tiles) + 10 * (len(tiles) - 1), tiles[0].height), "white")
+    x = 0
+    for t in tiles:
+        sheet.paste(t, (x, 0))
+        x += t.width + 10
+    sheet.save(os.path.join(out_dir, f"preview_hair_check_{tag}.png"))
+
+    # edge check: faint veils and specks hide on a light checkerboard -> composite over a dark
+    # background; whole figure + 3x zooms of edges with faint wisps (canvas coordinates)
+    dark = np.array([0.15, 0.12, 0.2], np.float32)
+    rgb = comp[..., :3] * comp[..., 3:4] + dark * (1 - comp[..., 3:4])
+    full = Image.fromarray((rgb[240:240 + 3300] * 255).astype(np.uint8))
+    full = full.resize((full.width // 4, full.height // 4), Image.LANCZOS)
+    boxes = [("오른쪽 머리 끝 잔털", (2180, 1530, 2400, 1680)), ("가닥 사이 틈", (2340, 1780, 2500, 2120)),
+             ("머리 다발 끝", (2560, 1940, 2770, 2230)),
+             ("왼쪽 컬 안쪽", (220, 2740, 420, 2940)), ("소매 끝·손목 아래", (450, 3460, 680, 3660)),
+             ("소매 테두리", (2680, 3230, 2840, 3350))]
+    tiles = []
+    for t, (x0, y0, x1, y1) in boxes:
+        z = Image.fromarray((rgb[y0:y1, x0:x1] * 255).astype(np.uint8))
+        z = z.resize((z.width * 3 // 2, z.height * 3 // 2), Image.NEAREST)
+        canvas = Image.new("RGB", (z.width, z.height + 50), "white")
+        canvas.paste(z, (0, 50))
+        ImageDraw.Draw(canvas).text((8, 8), t, fill=(0, 0, 0), font=font)
+        tiles.append(canvas)
+    col_w = max(t.width for t in tiles)
+    col = Image.new("RGB", (col_w, sum(t.height + 10 for t in tiles)), "white")
+    y = 0
+    for t in tiles:
+        col.paste(t, (0, y))
+        y += t.height + 10
+    sheet = Image.new("RGB", (full.width + 10 + col_w, max(full.height, col.height)), "white")
+    sheet.paste(full, (0, 0))
+    sheet.paste(col, (full.width + 10, 0))
+    sheet.save(os.path.join(out_dir, f"preview_edge_check_{tag}.png"))
     json.dump(res, open(os.path.join(out_dir, "qa_psd_readback.json"), "w"), ensure_ascii=False, indent=1)
     print(json.dumps(res, ensure_ascii=False, indent=1))
 
