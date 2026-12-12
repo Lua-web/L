@@ -477,7 +477,7 @@
   "en": "BackHair_L_Outer_Up",
   "group": "뒷머리/뒷머리_L",
   "index": 60,
-  "pixels": 75644
+  "pixels": 75919
  },
  {
   "key": "back_L_out_low",
@@ -485,7 +485,7 @@
   "en": "BackHair_L_Outer_Low",
   "group": "뒷머리/뒷머리_L",
   "index": 61,
-  "pixels": 49642
+  "pixels": 49644
  },
  {
   "key": "back_R_in_up",
@@ -517,6 +517,6 @@
   "en": "BackHair_R_Outer_Low",
   "group": "뒷머리/뒷머리_R",
   "index": 65,
-  "pixels": 87401
+  "pixels": 88783
  }
 ]

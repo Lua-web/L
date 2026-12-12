@@ -103,16 +103,54 @@ RETOUCH = [
 #     points (x, y) on the outer edge of that line; the strand's width past it, measured on row ya,
 #     shrinks along a cosine to nothing at row yb (yb may be above ya). Only cuts unless "set",
 #     which also fills the wedge (drawn colour) so a band starts without a ledge.
+#   ("fill", seed, box): a hole enclosed by hair (the alpha < 0.5 region at `seed`, which must not reach
+#     the border of `box`) is filled with the drawn colour, its anti-aliased rim included.
+#   ("gap", left, right[, depth]): a background gap between two strands, each side given as (x, y) points
+#     of its edge (x = last hair pixel + 0.5 + the part of the next pixel the line covers, joined by
+#     straight lines between the points; either list may be empty).
+#     Where both sides are given the gap between them is cleared, elsewhere 5 px past the one edge;
+#     on the hair side the pixels back to the first opaque one (<= 8 px), and at least `depth` px,
+#     get the drawn colour.
 #   ("clear", polygon): the polygon becomes transparent (anti-aliased, 4x supersampled).
 FINISH = [
     # moon-pin strand: the step where its faint left side line ends becomes one smooth edge
     ("edge", (1906, 474), (1927, 528), -1, 3),
-    # V-shaped gap over the right shoulder: smooth left edge for the strand on its right
-    ("edge", (2306, 1597), (2334, 1680), -1, 3),
+    # V-shaped gap over the right shoulder: both side lines redrawn on the drawn outlines from where they
+    # meet (its tip was filled with background colour, the thin strand on the left had lost its right
+    # half and outline, the strand on the right its outline); the thin strand's right side fades out
+    # into its left line at the bottom, the right edge runs into the soft edge further down
+    ("gap", [(2286.9, 1579), (2287.5, 1583), (2288.1, 1587), (2288.8, 1591), (2289.5, 1595), (2290.3, 1599),
+             (2291.0, 1603), (2291.7, 1607), (2292.4, 1611), (2293.1, 1615), (2293.6, 1619), (2294.1, 1623),
+             (2294.4, 1626), (2293.7, 1629), (2291.9, 1632), (2289.7, 1635), (2288.2, 1638), (2287.9, 1640)],
+            [(2287.1, 1579), (2289.1, 1583), (2291.2, 1587), (2293.4, 1591), (2295.5, 1595), (2297.6, 1599),
+             (2299.7, 1603), (2301.6, 1607), (2303.5, 1611), (2305.2, 1615), (2306.9, 1619), (2308.5, 1623),
+             (2310.1, 1627), (2311.6, 1631), (2313.2, 1635), (2314.7, 1639), (2316.2, 1643), (2317.7, 1647),
+             (2319.2, 1651), (2320.7, 1655), (2322.0, 1659), (2323.2, 1663), (2324.2, 1667), (2324.9, 1671),
+             (2325.0, 1676)]),
     # strand above the right shoulder: taper its blunt end into the outline instead of a square cut
     ("taper", 1356, 1406, [(2104, 1360), (2127, 1384), (2150, 1405)], 1),
-    # lower-right strand tip: the filled band past its faint outer line starts with a ledge -> widen it from nothing
-    ("taper", 2256, 2232, [(2727, 2233), (2729, 2241), (2732, 2256)], 1, "set"),
+    # lower-right strand tip: its right edge runs along the highlight and then onto the outer outline
+    # that starts beside it (it had been cut off there)
+    ("gap", [(2721.9, 2206), (2723.6, 2210), (2725.1, 2214), (2726.8, 2218), (2729.0, 2222), (2731.4, 2226),
+             (2733.4, 2230), (2734.8, 2234), (2735.9, 2238), (2736.7, 2242), (2737.4, 2246), (2738.1, 2250),
+             (2738.8, 2254), (2739.4, 2258), (2739.9, 2262), (2740.4, 2266), (2740.8, 2270), (2741.1, 2274)],
+            [], 6),
+    # lower right: the gap between two locks stopped in a round end -> smooth left side, then both sides
+    # on the drawn outlines down to the point where the diagonal and the vertical outline meet
+    ("gap", [(2722.4, 2522), (2727.2, 2526), (2731.2, 2530), (2734.8, 2534), (2738.2, 2538), (2741.4, 2542),
+             (2744.7, 2546), (2748.0, 2550), (2751.3, 2554), (2754.7, 2558), (2758.0, 2562), (2761.3, 2566),
+             (2764.3, 2570), (2767.2, 2574), (2769.8, 2578), (2772.3, 2582), (2774.5, 2586), (2776.7, 2590),
+             (2779.1, 2594), (2781.2, 2597)],
+            [(2775.3, 2540), (2776.3, 2544), (2777.3, 2548), (2778.1, 2552), (2778.8, 2556), (2779.4, 2560),
+             (2780.0, 2564), (2780.5, 2568), (2780.9, 2572), (2781.3, 2576), (2781.6, 2580), (2781.7, 2584),
+             (2781.7, 2588), (2781.5, 2592), (2781.0, 2596), (2780.8, 2597)]),
+    # left curl: the inside of the see-through lock is background colour -> fill it like other such locks,
+    # and redraw the tip of the outside gap beside it between the two outlines
+    ("fill", (215, 2370), (185, 2335, 265, 2400)),
+    ("gap", [(198.6, 2330), (201.8, 2333), (204.6, 2336), (207.6, 2339), (211.8, 2342), (215.7, 2345), (218.6, 2348),
+             (222.0, 2351), (225.8, 2354), (231.2, 2357), (236.0, 2359), (238.5, 2360), (241.4, 2361), (245.5, 2362)],
+            [(212.0, 2330), (214.7, 2333), (218.0, 2336), (221.7, 2339), (224.9, 2342), (228.0, 2345), (231.2, 2348),
+             (234.4, 2351), (237.6, 2354), (240.8, 2357), (244.3, 2360), (244.9, 2361), (245.5, 2362)]),
 ]
 
 
@@ -145,6 +183,55 @@ def finish(alpha, C, I, ops, ss=4, ox=0, oy=0, reach=14, tooth=4):
                 C[y, xs[grow]] = I[y, xs[grow]]
                 alpha[y, xs] = cov
                 touched[y, max(lo - 3, 0):min(hi + 4, W)] = True
+        elif op[0] == "gap":
+            _, lp, rp, *depth = op
+            depth = depth[0] if depth else 0
+            sides = [(sd, np.array(sorted(pts, key=lambda q: q[1]), np.float64) - (ox, oy))
+                     for sd, pts in ((1, lp), (-1, rp)) if pts]
+            ya = int(np.ceil(min(q[0, 1] for _, q in sides)))
+            yb = int(np.floor(max(q[-1, 1] for _, q in sides)))
+            for y in range(max(ya, 0), min(yb, H - 1) + 1):
+                xb = {sd: np.interp(y, q[:, 1], q[:, 0]) for sd, q in sides if q[0, 1] <= y <= q[-1, 1]}
+                if 1 in xb and -1 in xb and xb[-1] < xb[1]:
+                    xb[1] = xb[-1] = (xb[1] + xb[-1]) / 2
+                p0 = int(np.floor(xb[1] + 0.5)) if 1 in xb else int(np.ceil(xb[-1] - 0.5)) - tooth
+                p1 = int(np.ceil(xb[-1] - 0.5)) if -1 in xb else p0 + tooth
+                xs = np.arange(max(p0, 0), min(p1, W - 1) + 1)
+                cov = np.zeros(len(xs))
+                if 1 in xb:
+                    cov += np.clip(xb[1] - xs + 0.5, 0, 1)
+                if -1 in xb:
+                    cov += np.clip(xs - xb[-1] + 0.5, 0, 1)
+                cov = np.minimum(cov, 1)
+                cov[cov > 0.98], cov[cov < 0.02] = 1, 0
+                grow = cov > alpha[y, xs] + 1e-3
+                C[y, xs[grow]] = I[y, xs[grow]]
+                alpha[y, xs] = cov
+                for sd in xb:                     # back to the opaque hair on that side
+                    x = p0 - 1 if sd == 1 else p1 + 1
+                    for k in range(8):
+                        if not 0 <= x < W or (k >= depth and alpha[y, x] >= 0.98):
+                            break
+                        C[y, x], alpha[y, x] = I[y, x], 1
+                        x -= sd
+                touched[y, max(p0 - 9, 0):min(p1 + 10, W)] = True
+        elif op[0] == "fill":
+            _, (sx, sy), (bx0, by0, bx1, by1) = op
+            sx, sy, bx0, bx1, by0, by1 = sx - ox, sy - oy, bx0 - ox, bx1 - ox, by0 - oy, by1 - oy
+            if not (0 <= bx0 and 0 <= by0 and bx1 <= W and by1 <= H):
+                continue
+            sub = (alpha[by0:by1, bx0:bx1] < 0.5).astype(np.uint8)
+            _, labf = cv2.connectedComponents(sub, connectivity=8)
+            k = labf[sy - by0, sx - bx0]
+            hole = labf == k
+            if k == 0 or hole[0].any() or hole[-1].any() or hole[:, 0].any() or hole[:, -1].any():
+                continue                          # not an enclosed hole
+            rim = cv2.dilate(hole.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+            sl = np.s_[by0:by1, bx0:bx1]
+            grow = rim & (alpha[sl] < 1)
+            C[sl][grow] = I[sl][grow]
+            alpha[sl][grow] = 1
+            touched[sl] |= rim
         elif op[0] == "taper":
             # narrow a strand to nothing along the outer edge of the line it runs into: full width at
             # row ya, nothing at row yb (either order), base = 3 points (x, y) on that edge, side = +1 / -1
