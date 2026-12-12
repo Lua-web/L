@@ -83,28 +83,47 @@ def main():
 
 # Upscale artefacts: marks that are a faint smudge in the 960x1280 source but that the
 # upscaler drew as hard dark lines (upscaled-frame boxes x0, y0, x1, y1).
+# An optional 5th item is a line segment ((xa, ya), (xb, yb)) to keep: pixels within 1.2 px of it
+# (in x) are left alone, e.g. the outline a mark hangs from.
 RETOUCH = [
-    (2606, 3052, 2614, 3072),   # fold mark hanging from the sleeve edge above the right cuff
+    # fold mark hanging from the sleeve edge above the right cuff, up to the edge line
+    (2604, 3046, 2614, 3072, ((2611.5, 3043), (2601.5, 3053))),
 ]
 
 
-def retouch(C, I, boxes, thr=0.025):
-    """Inpaint the dark line pixels (darker than the 9 px median) inside each box."""
+def retouch(C, I, boxes, thr=0.025, sigma=3.0, pad=10):
+    """Paint over the dark line pixels (darker than the 9 px median) inside each box with the
+    smoothed colour of the clean pixels around them (on the mark's side of a kept line)."""
     L = I.mean(2)
     dark = cv2.medianBlur((L * 255).astype(np.uint8), 9).astype(np.float32) / 255 - L > thr
-    mask = np.zeros(L.shape, np.uint8)
-    inbox = np.zeros(L.shape, bool)
-    for x0, y0, x1, y1 in boxes:
-        mask[y0:y1, x0:x1] = dark[y0:y1, x0:x1]
-        inbox[y0:y1, x0:x1] = True
-    mask = (cv2.dilate(mask, np.ones((3, 3), np.uint8)) > 0) & inbox
-    if not mask.any():
-        return C
-    C8 = (C.clip(0, 1) * 255 + 0.5).astype(np.uint8)
-    fixed = cv2.inpaint(C8, mask.astype(np.uint8), 4, cv2.INPAINT_TELEA).astype(np.float32) / 255
     C = C.copy()
-    C[mask] = fixed[mask]
-    print("retouched upscale artefact px", int(mask.sum()))
+    H, W = L.shape
+    total = 0
+    for box in boxes:
+        x0, y0, x1, y1 = box[:4]
+        X0, Y0, X1, Y1 = max(x0 - pad, 0), max(y0 - pad, 0), min(x1 + pad, W), min(y1 + pad, H)
+        yy, xx = np.mgrid[Y0:Y1, X0:X1]
+        inbox = (xx >= x0) & (xx < x1) & (yy >= y0) & (yy < y1)
+        dk = dark[Y0:Y1, X0:X1]
+        mask = (cv2.dilate((dk & inbox).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & inbox
+        valid = ~(cv2.dilate(dk.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+        if len(box) > 4:
+            (xa, ya), (xb, yb) = box[4]
+            off = xx - (xa + (xb - xa) * (yy - ya) / (yb - ya))
+            mask &= np.abs(off) > 1.2
+            side = np.sign(off[mask].mean()) if mask.any() else 1
+            mask &= np.sign(off) == side
+            valid &= (np.sign(off) == side) & (np.abs(off) > 2.5)
+        if not mask.any():
+            continue
+        sub = C[Y0:Y1, X0:X1]
+        v = valid.astype(np.float32)
+        num = cv2.GaussianBlur(sub * v[..., None], (0, 0), sigma)
+        den = cv2.GaussianBlur(v, (0, 0), sigma)[..., None]
+        fill = num / np.maximum(den, 1e-4)
+        sub[mask] = fill[mask]
+        total += int(mask.sum())
+    print("retouched upscale artefact px", total)
     return C
 
 
@@ -230,12 +249,12 @@ def faint_zone(bgmask, dist, sheer=None, hi=0.14, r=2, thin=14.0, feather=6):
     return w
 
 
-def stroke_alpha(dist, bgmask, near=16, s=1.2, rmin=0.02, dmin=0.045, lo=0.03, hi=0.08):
-    """Alpha for thin strokes (outline / highlight lines of loose strands) near the background.
+def stroke_cores(dist, bgmask, near=16, s=1.2, rmin=0.02, dmin=0.045, strong=0.15):
+    """Centre pixels of thin strokes near the background -> (strong, faint) bool masks.
 
-    A stroke is a ridge of the contrast map d (Hessian at scale s): it is opaque once it is
-    clearly off the background colour (d >= hi) and fades below that, so a pale strand line
-    stays continuous instead of breaking where its contrast dips. Returns 0 off strokes.
+    A stroke is a ridge of the contrast map d (Hessian at scale s), centre pixels only.
+    Connected strokes with mean d >= `strong` are drawn lines (strand outlines and
+    highlights); fainter ones are barely visible marks in the source.
     """
     g = cv2.GaussianBlur(dist.astype(np.float32), (0, 0), s)
     dxx = cv2.Sobel(g, cv2.CV_32F, 2, 0, ksize=3)
@@ -247,11 +266,56 @@ def stroke_alpha(dist, bgmask, near=16, s=1.2, rmin=0.02, dmin=0.045, lo=0.03, h
     # the centre of the line only: its anti-aliased sides keep their unmixing alpha
     centre = dist >= 0.75 * cv2.dilate(dist.astype(np.float32), np.ones((3, 3), np.uint8))
     core = (ridge > rmin) & (dist > dmin) & (dbg <= near) & centre
+    n, lab = cv2.connectedComponents(core.astype(np.uint8), connectivity=8)
+    cnt = np.bincount(lab.ravel(), minlength=n)
+    mean = np.bincount(lab.ravel(), weights=dist.ravel(), minlength=n) / np.maximum(cnt, 1)
+    ok = mean >= strong
+    ok[0] = False
+    weak = ~ok
+    weak[0] = False
+    return ok[lab], weak[lab]
+
+
+def stroke_alpha(dist, bgmask, lo=0.03, hi=0.08, **kw):
+    """Alpha for drawn thin strokes (outline / highlight lines of loose strands) near the
+    background: opaque once clearly off the background colour (d >= hi), fading below that,
+    so a pale strand line stays continuous where its contrast dips. 0 off strokes.
+    """
+    core, _ = stroke_cores(dist, bgmask, **kw)
     return np.where(core, ((dist - lo) / (hi - lo)).clip(0, 1), 0).astype(np.float32)
 
 
+def strand_fill(I, B, dist, bgmask, W=14, near=24, cos_max=-0.3):
+    """Body of thin loose strands drawn as a dark outline + a light highlight line whose fill is
+    the background colour: pixels lying between a dark and a light hair-coloured stroke (on
+    opposite sides, gap <= W px) near the silhouette. Returns a bool mask (strokes of filled
+    strands included).
+    """
+    from scipy import ndimage as ndi
+    H, W_ = dist.shape
+    dbg = cv2.distanceTransform((~bgmask).astype(np.uint8), cv2.DIST_L2, 3)
+    core = stroke_alpha(dist, bgmask) > 0.3
+    sg = (I - B) @ np.array([0.299, 0.587, 0.114], np.float32)
+    # only hair-coloured strokes pair up: the pink skin edge of a finger and the outline of the next
+    # finger would otherwise fill the background between fingers
+    core &= (I[..., 0] - I[..., 2]) <= 0.02
+    dk, lt = core & (sg < 0), core & (sg >= 0)
+    yy, xx = np.mgrid[0:H, 0:W_]
+    idx = np.empty((2, H, W_), np.int32)
+    dD = ndi.distance_transform_edt(~dk, return_indices=True, indices=idx)
+    vdy, vdx = idx[0] - yy, idx[1] - xx
+    dL = ndi.distance_transform_edt(~lt, return_indices=True, indices=idx)
+    vly, vlx = idx[0] - yy, idx[1] - xx
+    dot = (vdx * vlx + vdy * vly).astype(np.float32)
+    between = (dD + dL <= W) & (dot < cos_max * dD * dL) & (dbg <= near)
+    between = cv2.morphologyEx(between.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0
+    # the strokes bounding a filled body belong to it
+    touch = cv2.dilate(between.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    return between | (core & touch)
+
+
 def soft_edge(I, bgmask, B, dist, sheer=None, R=4, rad=3, cos_min=0.7, boost=0.9, speck=600,
-              blur_sigma=1.2, lo=0.05, hi=0.12, piece=400, strokes=True, fill=5, bay=250):
+              blur_sigma=1.2, lo=0.05, hi=0.12, piece=400, strokes=True, fill=5, bay=250, pair=14, faint_marks=True, crisp=(0.2, 0.6), hole=40, notch=7, bump=5, slit=150, crisp_pair=True, crisp_blur=1.0):
     """Alpha and decontaminated colour in a band of R px next to the background.
 
     Each edge pixel is unmixed against the strongest pixel within `rad` px that lies in the same
@@ -343,6 +407,74 @@ def soft_edge(I, bgmask, B, dist, sheer=None, R=4, rad=3, cos_min=0.7, boost=0.9
             soft = cv2.dilate(fillm.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
             clg = cv2.morphologyEx(alpha, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
             alpha[soft] = np.maximum(alpha, clg)[soft]
+    # thin strands drawn as outline + highlight with a background-coloured body: the body is hair
+    if pair:
+        sf = strand_fill(I, B, dist, bgmask, W=pair)
+        # rounded, anti-aliased ends instead of a square cut where the pairing stops
+        af = ((cv2.GaussianBlur(sf.astype(np.float32), (0, 0), 1.5) - 0.3) / 0.4).clip(0, 1)
+        a_pre = alpha.copy()
+        alpha = np.maximum(alpha, af)
+        near_sf = cv2.dilate(sf.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) > 0
+    # barely visible marks floating in the background (a faint line in a gap between locks)
+    # read as scratches once cut out: drop them where they are surrounded by background
+    if faint_marks:
+        _, weak = stroke_cores(dist, bgmask)
+        n3, lab3 = cv2.connectedComponents(weak.astype(np.uint8), connectivity=8)
+        if n3 > 1:
+            reg = cv2.dilate(lab3.astype(np.float32), np.ones((5, 5), np.uint8)).astype(np.int32)
+            ringm = (reg > 0) & (lab3 == 0)
+            cnt3 = np.bincount(reg[ringm], minlength=n3)
+            asum = np.bincount(reg[ringm], weights=alpha[ringm], minlength=n3)
+            iso = asum / np.maximum(cnt3, 1) < 0.5
+            iso[0] = False
+            drop = iso[reg] & Z & (alpha < 1)
+            alpha[drop] = 0
+    # faint hair is either there or not: a wide half-transparent ramp reads as a ghost or a
+    # smudge once cut out, so the faint zone's alpha is steepened to a 1-2 px transition
+    if crisp:
+        c0, c1 = crisp
+        t = ((alpha - c0) / (c1 - c0)).clip(0, 1)
+        sharp = Z | lowc
+        if pair and crisp_pair:
+            sharp = sharp | near_sf
+        if crisp_blur:
+            # the hard background cut leaves stair steps in faint hair; a light blur turns them into a
+            # ramp so that the steepened edge follows a smooth contour
+            sharp = cv2.dilate(sharp.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+            ab = cv2.GaussianBlur(alpha, (0, 0), crisp_blur)
+            t = ((ab - c0) / (c1 - c0)).clip(0, 1)
+        alpha[sharp] = (t * t * (3 - 2 * t))[sharp]
+    # a filled strand whose faint side line ends early keeps a narrow notch between the two,
+    # which reads as a drip or a tear: notches narrower than `notch` px next to it are closed
+    if pair and notch:
+        # where the pairing stops the fill ends in a ragged edge; its teeth (narrower than `bump`
+        # px, made of fill only — never of the strokes) are trimmed back first
+        if bump:
+            m = (alpha >= 0.5).astype(np.uint8)
+            op = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (bump, bump)))
+            teeth = (m > 0) & (op == 0) & (alpha > a_pre + 0.3)
+            alpha[teeth] = np.minimum(alpha, a_pre)[teeth]
+        # only the solid part (alpha >= 0.5) is closed: scattered faint pixels must not merge into a blob
+        cln = cv2.morphologyEx(alpha * (alpha >= 0.5), cv2.MORPH_CLOSE,
+                               cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (notch, notch)))
+        alpha[near_sf] = np.maximum(alpha, cln)[near_sf]
+    # pin holes (<= hole px) and thin slits (<= slit px, at most 5-6 px wide) left between strokes
+    # inside hair are closed
+    if hole:
+        hm0 = (alpha < 0.5).astype(np.uint8)
+        n4, lab4, st4, _ = cv2.connectedComponentsWithStats(hm0, connectivity=4)
+        tiny = st4[:, cv2.CC_STAT_AREA] <= hole
+        if slit:
+            dt = cv2.distanceTransform(hm0, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+            from scipy import ndimage as ndi
+            wmax = np.asarray(ndi.maximum(dt, lab4, index=np.arange(n4)), np.float32)
+            tiny |= (st4[:, cv2.CC_STAT_AREA] <= slit) & (wmax <= 3.0)
+        tiny[0] = False
+        if tiny.any():
+            hm = tiny[lab4]
+            clh = cv2.morphologyEx(alpha, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+            hm = cv2.dilate(hm.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+            alpha[hm] = np.maximum(alpha, clh)[hm]
     alpha[alpha < 0.02] = 0
     alpha[alpha > 0.985] = 1
 
