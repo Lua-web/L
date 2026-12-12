@@ -5,6 +5,7 @@ usage: python3 qa_psd.py PSD CUTOUT OUT_DIR
 import json
 import os
 import sys
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from psd_tools import PSDImage
@@ -67,6 +68,11 @@ def main():
     res["merged_image_rgb_max_err_255"] = round(float(np.abs(merged[..., :3] - cut[..., :3]).max(2)[m].max() * 255), 3)
     res["merged_image_alpha_max_err_255"] = round(float(np.abs(merged[..., 3] - A).max() * 255), 3)
     res["pass_merged_image"] = res["merged_image_rgb_max_err_255"] <= 2 and res["merged_image_alpha_max_err_255"] <= 2
+    # 11. edge residue: pieces cut off from the figure (stray specks / lines in the background)
+    n, lab, st, _ = cv2.connectedComponentsWithStats((comp[..., 3] > 0.01).astype(np.uint8), connectivity=8)
+    areas = np.sort(st[1:, cv2.CC_STAT_AREA])[::-1]
+    res["detached_pieces"] = int(len(areas) - 1)
+    res["detached_px"] = int(areas[1:].sum())
 
     # 6. halo: edge pixels whose colour is still the background lavender
     B = np.array([199, 202, 238]) / 255.0
@@ -129,6 +135,35 @@ def main():
         sheet.paste(t, (x, 0))
         x += t.width + 10
     sheet.save(os.path.join(out_dir, f"preview_hair_check_{tag}.png"))
+
+    # edge check: faint veils and specks hide on a light checkerboard -> composite over a dark
+    # background; whole figure + 3x zooms of edges with faint wisps (canvas coordinates)
+    dark = np.array([0.15, 0.12, 0.2], np.float32)
+    rgb = comp[..., :3] * comp[..., 3:4] + dark * (1 - comp[..., 3:4])
+    full = Image.fromarray((rgb[240:240 + 3300] * 255).astype(np.uint8))
+    full = full.resize((full.width // 4, full.height // 4), Image.LANCZOS)
+    boxes = [("오른쪽 머리 끝 잔털", (2180, 1530, 2400, 1680)), ("가닥 사이 틈", (2340, 1780, 2500, 2120)),
+             ("머리 다발 끝", (2560, 1940, 2770, 2230)),
+             ("왼쪽 컬 안쪽", (220, 2740, 420, 2940)), ("소매 끝·손목 아래", (450, 3460, 680, 3660)),
+             ("소매 테두리", (2680, 3230, 2840, 3350))]
+    tiles = []
+    for t, (x0, y0, x1, y1) in boxes:
+        z = Image.fromarray((rgb[y0:y1, x0:x1] * 255).astype(np.uint8))
+        z = z.resize((z.width * 3 // 2, z.height * 3 // 2), Image.NEAREST)
+        canvas = Image.new("RGB", (z.width, z.height + 50), "white")
+        canvas.paste(z, (0, 50))
+        ImageDraw.Draw(canvas).text((8, 8), t, fill=(0, 0, 0), font=font)
+        tiles.append(canvas)
+    col_w = max(t.width for t in tiles)
+    col = Image.new("RGB", (col_w, sum(t.height + 10 for t in tiles)), "white")
+    y = 0
+    for t in tiles:
+        col.paste(t, (0, y))
+        y += t.height + 10
+    sheet = Image.new("RGB", (full.width + 10 + col_w, max(full.height, col.height)), "white")
+    sheet.paste(full, (0, 0))
+    sheet.paste(col, (full.width + 10, 0))
+    sheet.save(os.path.join(out_dir, f"preview_edge_check_{tag}.png"))
     json.dump(res, open(os.path.join(out_dir, "qa_psd_readback.json"), "w"), ensure_ascii=False, indent=1)
     print(json.dumps(res, ensure_ascii=False, indent=1))
 

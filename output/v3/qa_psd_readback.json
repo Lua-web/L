@@ -1,6 +1,6 @@
 {
  "file": "Amane_Lua_Live2D_parts_v3.psd",
- "size_MB": 53.8,
+ "size_MB": 53.7,
  "canvas": [
   3120,
   4080
@@ -37,6 +37,8 @@
  "merged_image_rgb_max_err_255": 1.0,
  "merged_image_alpha_max_err_255": 0.0,
  "pass_merged_image": true,
- "edge_pixels": 55905,
- "edge_still_bg_coloured_pct": 0.6
+ "detached_pieces": 0,
+ "detached_px": 0,
+ "edge_pixels": 48610,
+ "edge_still_bg_coloured_pct": 0.75
 }
