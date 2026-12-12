@@ -13,7 +13,7 @@
   "en": "Acc_HairBow",
   "group": "머리장식",
   "index": 2,
-  "pixels": 107549
+  "pixels": 106488
  },
  {
   "key": "ribbontail",
@@ -21,7 +21,7 @@
   "en": "Acc_HairRibbonTail",
   "group": "머리장식",
   "index": 3,
-  "pixels": 134299
+  "pixels": 132059
  },
  {
   "key": "earring_L",
@@ -45,7 +45,7 @@
   "en": "Ahoge",
   "group": "앞머리",
   "index": 6,
-  "pixels": 17893
+  "pixels": 19718
  },
  {
   "key": "bangs_C",
@@ -93,7 +93,7 @@
   "en": "Bangs_L3",
   "group": "앞머리",
   "index": 12,
-  "pixels": 82651
+  "pixels": 85175
  },
  {
   "key": "bangs_R3",
@@ -101,7 +101,7 @@
   "en": "Bangs_R3",
   "group": "앞머리",
   "index": 13,
-  "pixels": 86661
+  "pixels": 88419
  },
  {
   "key": "side_L_up",
@@ -293,7 +293,7 @@
   "en": "Cuff_L",
   "group": "팔_L",
   "index": 37,
-  "pixels": 39767
+  "pixels": 39317
  },
  {
   "key": "band_L",
@@ -309,7 +309,7 @@
   "en": "Sleeve_L",
   "group": "팔_L",
   "index": 39,
-  "pixels": 516307
+  "pixels": 518396
  },
  {
   "key": "hand_L",
@@ -317,7 +317,7 @@
   "en": "Hand_L",
   "group": "팔_L",
   "index": 40,
-  "pixels": 58853
+  "pixels": 62512
  },
  {
   "key": "arm_L",
@@ -333,7 +333,7 @@
   "en": "Cuff_R",
   "group": "팔_R",
   "index": 42,
-  "pixels": 40672
+  "pixels": 40910
  },
  {
   "key": "band_R",
@@ -349,7 +349,7 @@
   "en": "Sleeve_R",
   "group": "팔_R",
   "index": 44,
-  "pixels": 532595
+  "pixels": 534333
  },
  {
   "key": "hand_R",
@@ -357,7 +357,7 @@
   "en": "Hand_R",
   "group": "팔_R",
   "index": 45,
-  "pixels": 61084
+  "pixels": 65141
  },
  {
   "key": "arm_R",
@@ -421,7 +421,7 @@
   "en": "Skirt_Back",
   "group": "스커트",
   "index": 53,
-  "pixels": 768405
+  "pixels": 771425
  },
  {
   "key": "garter",
@@ -453,7 +453,7 @@
   "en": "BackHair_Top",
   "group": "뒷머리",
   "index": 57,
-  "pixels": 132062
+  "pixels": 134688
  },
  {
   "key": "back_L_in_up",
@@ -461,7 +461,7 @@
   "en": "BackHair_L_Inner_Up",
   "group": "뒷머리/뒷머리_L",
   "index": 58,
-  "pixels": 209201
+  "pixels": 210839
  },
  {
   "key": "back_L_in_low",
@@ -469,7 +469,7 @@
   "en": "BackHair_L_Inner_Low",
   "group": "뒷머리/뒷머리_L",
   "index": 59,
-  "pixels": 151683
+  "pixels": 151728
  },
  {
   "key": "back_L_out_up",
@@ -477,7 +477,7 @@
   "en": "BackHair_L_Outer_Up",
   "group": "뒷머리/뒷머리_L",
   "index": 60,
-  "pixels": 69822
+  "pixels": 76754
  },
  {
   "key": "back_L_out_low",
@@ -485,7 +485,7 @@
   "en": "BackHair_L_Outer_Low",
   "group": "뒷머리/뒷머리_L",
   "index": 61,
-  "pixels": 47762
+  "pixels": 50461
  },
  {
   "key": "back_R_in_up",
@@ -493,7 +493,7 @@
   "en": "BackHair_R_Inner_Up",
   "group": "뒷머리/뒷머리_R",
   "index": 62,
-  "pixels": 268363
+  "pixels": 271815
  },
  {
   "key": "back_R_in_low",
@@ -501,7 +501,7 @@
   "en": "BackHair_R_Inner_Low",
   "group": "뒷머리/뒷머리_R",
   "index": 63,
-  "pixels": 176854
+  "pixels": 177030
  },
  {
   "key": "back_R_out_up",
@@ -509,7 +509,7 @@
   "en": "BackHair_R_Outer_Up",
   "group": "뒷머리/뒷머리_R",
   "index": 64,
-  "pixels": 89602
+  "pixels": 101401
  },
  {
   "key": "back_R_out_low",
@@ -517,6 +517,6 @@
   "en": "BackHair_R_Outer_Low",
   "group": "뒷머리/뒷머리_R",
   "index": 65,
-  "pixels": 85654
+  "pixels": 89033
  }
 ]

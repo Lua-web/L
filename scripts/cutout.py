@@ -1,8 +1,9 @@
 """Step 2: background removal for a flat-colour background.
 
-ISNet anime-seg gives the coarse matte; inside an edge band the alpha is re-solved
-from the known background colour (colour unmixing) and the background tint is
-removed from edge pixels (decontamination).
+ISNet anime-seg gives the coarse matte; the background is grown from a per-pixel
+background colour field up to the line art; inside an edge band the alpha is
+re-solved by colour unmixing against the nearest strong neighbour (the outline)
+and the background tint is removed from edge pixels (decontamination).
 
 usage: python3 cutout.py UPSCALED.png ISNET.onnx OUT_CUTOUT.png [--sheer SHEER.png] [--pad-top 240 --pad-side 120]
 """
@@ -25,22 +26,6 @@ def isnet_mask(rgb: np.ndarray, model: str) -> np.ndarray:
     sess = ort.InferenceSession(model, providers=["CPUExecutionProvider"])
     m = sess.run(None, {"img": inp.transpose(2, 0, 1)[None]})[0][0, 0][ph:ph + h, pw:pw + w]
     return cv2.resize(m, (W, H), interpolation=cv2.INTER_CUBIC).clip(0, 1)
-
-
-def propagate(color: np.ndarray, weight: np.ndarray, sigmas=(2, 4, 8, 16, 32, 64, 128)) -> np.ndarray:
-    """Fill colour into unknown pixels from weighted known pixels, finest scale first."""
-    out = np.zeros_like(color)
-    filled = np.zeros(weight.shape, bool)
-    cw = color * weight[..., None]
-    for s in sigmas:
-        k = int(s * 3) * 2 + 1
-        num = cv2.GaussianBlur(cw, (k, k), s)
-        den = cv2.GaussianBlur(weight, (k, k), s)
-        ok = (den > 1e-3) & ~filled
-        out[ok] = num[ok] / den[ok][:, None]
-        filled |= ok
-    out[~filled] = color[~filled]
-    return out
 
 
 def bg_field(I: np.ndarray, known: np.ndarray, step: int = 8) -> np.ndarray:
@@ -78,7 +63,25 @@ def main():
 
     I = np.asarray(Image.open(a.upscaled).convert("RGB"), np.float32) / 255.0
     m = isnet_mask(I, a.isnet)
+    sheer = None
+    if a.sheer and os.path.exists(a.sheer):
+        sheer = np.asarray(Image.open(a.sheer)) > 127
+    bgmask, B, dist = hard_background(I, m, sheer)
+    alpha, C = soft_edge(I, bgmask, B, dist)
 
+    H, W = alpha.shape
+    out = np.zeros((H + a.pad_top, W + 2 * a.pad_side, 4), np.float32)
+    out[a.pad_top:, a.pad_side:a.pad_side + W, :3] = C
+    out[a.pad_top:, a.pad_side:a.pad_side + W, 3] = alpha
+    Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGBA").save(a.out)
+    print("saved", a.out, out.shape[1], "x", out.shape[0])
+    if a.save_debug:
+        np.savez_compressed(a.save_debug, isnet=m.astype(np.float16), alpha=alpha.astype(np.float16),
+                            B=B[::8, ::8].astype(np.float16))
+
+
+def hard_background(I, m, sheer=None):
+    """Pixels that are pure background -> (bgmask, per-pixel background colour B, distance to B)."""
     # background colour: the flat background still has a faint glow / gradient,
     # so model it per pixel (smooth field from clearly-background pixels)
     d0 = (m < 0.02)
@@ -122,9 +125,8 @@ def main():
     # 3) gaps between hair strands that ISNet calls foreground: flat, local-bg
     #    coloured pockets enclosed by line art. Kept inside sheer garments
     #    (sleeves, ribbon tail, skirt), where the background shows through the fabric.
-    sheer = np.zeros((H, W), bool)
-    if a.sheer and os.path.exists(a.sheer):
-        sheer = np.asarray(Image.open(a.sheer)) > 127
+    if sheer is None:
+        sheer = np.zeros((H, W), bool)
     sd = cv2.blur(Is, (9, 9))
     tex = np.sqrt(np.maximum(cv2.blur(Is ** 2, (9, 9)) - sd ** 2, 0).sum(2))
     n3, lab3, st3, _ = cv2.connectedComponentsWithStats(dom & (~grown).astype(np.uint8), connectivity=4)
@@ -141,50 +143,82 @@ def main():
     bgmask = grown.astype(np.uint8)
     for _ in range(r + 1):          # cover the eroded rim, only through bg-coloured pixels
         bgmask = (cv2.dilate(bgmask, np.ones((3, 3), np.uint8)) & bgc) | bgmask
-    bgmask = bgmask.astype(bool)
-    B = Bf
+    return bgmask.astype(bool), Bf, dist
 
-    # --- soft edge: colour unmixing in a thin band next to the background ----
-    near_bg = cv2.dilate(bgmask.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
-    band = near_bg & ~bgmask
-    interior = ~near_bg & ~bgmask
-    F = propagate(I, interior.astype(np.float32))
-    FB = F - B
-    nFB2 = (FB ** 2).sum(2)
-    a_col = (((I - B) * FB).sum(2) / np.maximum(nFB2, 1e-6)).clip(0, 1)
-    conf = ((np.sqrt(nFB2) - 0.04) / 0.08).clip(0, 1)
-    a_band = conf * a_col + (1 - conf) * (dist / 0.05).clip(0, 1)
-    alpha = np.ones_like(dist)
+
+def soft_edge(I, bgmask, B, dist, R=4, rad=3, cos_min=0.7, boost=0.9, speck=600, blur_sigma=1.2):
+    """Alpha and decontaminated colour in a band of R px next to the background.
+
+    Each edge pixel is unmixed against the strongest pixel within `rad` px that lies in the same
+    colour direction from the background (the dark outline for outlined edges, the hair/skin
+    colour for unlined ones): alpha = projection of (I - B) on (F - B). Unmixing against a far
+    interior colour instead turns dark outlines transparent, because they lie on the other side
+    of the background colour.
+    """
+    H, W, _ = I.shape
+    dbg = cv2.distanceTransform((~bgmask).astype(np.uint8), cv2.DIST_L2, 3)
+    band = (~bgmask) & (dbg <= R)
+    ys, xs = np.nonzero(band)
+    Dp = I[ys, xs] - B[ys, xs]
+    mp = np.linalg.norm(Dp, axis=1)
+    best, bm = Dp.copy(), mp.copy()
+    for dy in range(-rad, rad + 1):
+        for dx in range(-rad, rad + 1):
+            if (dx == 0 and dy == 0) or dx * dx + dy * dy > rad * rad + 1:
+                continue
+            qy, qx = np.clip(ys + dy, 0, H - 1), np.clip(xs + dx, 0, W - 1)
+            Dq = I[qy, qx] - B[ys, xs]
+            mq = np.linalg.norm(Dq, axis=1)
+            cos = (Dq * Dp).sum(1) / np.maximum(mq * mp, 1e-6)
+            ok = (cos > cos_min) & (mq > bm) & ~bgmask[qy, qx]
+            best[ok], bm[ok] = Dq[ok], mq[ok]
+    a_proj = (Dp * best).sum(1) / np.maximum(bm ** 2, 1e-6) / boost
+    a_dist = (dist[ys, xs] - 0.015) / 0.05          # low contrast: unmixing is unreliable
+    conf = ((bm - 0.04) / 0.08).clip(0, 1)
+    alpha = np.ones((H, W), np.float32)
     alpha[bgmask] = 0
-    alpha[band] = a_band[band]
-    alpha = cv2.bilateralFilter(alpha.astype(np.float32), 5, 0.1, 2).clip(0, 1)
-    alpha[bgmask & (cv2.erode(bgmask.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)] = 0
+    alpha[ys, xs] = (conf * a_proj + (1 - conf) * a_dist).clip(0, 1)
+    # pixels behind an (almost) opaque pixel, seen from the background, are opaque
+    soft = (alpha < 0.9) & band
+    reach = bgmask.copy()
+    cross = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], np.uint8)
+    for _ in range(R + 2):
+        reach |= (cv2.dilate(reach.astype(np.uint8), cross) > 0) & soft
+    alpha[band & ~reach] = 1
+    # faint wisps close to the background colour: the hard background mask cuts their soft
+    # gradient into a staircase -> blur alpha there (outlined edges stay crisp)
+    lowc = np.zeros((H, W), bool)
+    lowc[ys, xs] = conf < 0.5
+    lowc = cv2.dilate(lowc.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    lowc &= cv2.dilate((~bgmask).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    alpha[lowc] = cv2.GaussianBlur(alpha, (0, 0), blur_sigma)[lowc]
     alpha[alpha < 0.02] = 0
     alpha[alpha > 0.985] = 1
 
-    # drop tiny detached specks (JPEG/upscale debris), keep the main silhouette
+    # drop tiny detached specks (JPEG/upscale debris); keep small pieces of real line art
     n2, lab2, st2, _ = cv2.connectedComponentsWithStats((alpha > 0).astype(np.uint8), connectivity=8)
-    small = np.zeros(n2, bool)
-    small[1:] = st2[1:, cv2.CC_STAT_AREA] < 600
+    dmax = np.zeros(n2)
+    np.maximum.at(dmax, lab2.ravel(), np.where(alpha > 0, dist, 0).ravel())
+    area = st2[:, cv2.CC_STAT_AREA]
+    small = (area < speck) & ~((area >= 40) & (dmax > 0.2))
+    small[0] = False
     alpha[small[lab2]] = 0
 
-    # decontaminate: remove background tint from partially transparent pixels
+    # decontaminate: remove background tint from partially transparent pixels; the faintest
+    # ones take the colour of the unmixing partner instead
+    Fn = I.copy()
+    Fn[ys, xs] = B[ys, xs] + best
+    rim = lowc & bgmask
+    if rim.any():
+        Fp = cv2.dilate(np.where(band[..., None], Fn, 0).astype(np.float32), np.ones((5, 5), np.uint8))
+        Fn[rim] = Fp[rim]
     with np.errstate(divide="ignore", invalid="ignore"):
         C = B + (I - B) / np.maximum(alpha, 1e-3)[..., None]
     C = C.clip(0, 1)
     w = ((alpha - 0.05) / 0.35).clip(0, 1)[..., None]
-    C = w * C + (1 - w) * F
+    C = w * C + (1 - w) * Fn.clip(0, 1)
     C[alpha >= 0.999] = I[alpha >= 0.999]
-
-    H, W = alpha.shape
-    out = np.zeros((H + a.pad_top, W + 2 * a.pad_side, 4), np.float32)
-    out[a.pad_top:, a.pad_side:a.pad_side + W, :3] = C
-    out[a.pad_top:, a.pad_side:a.pad_side + W, 3] = alpha
-    Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGBA").save(a.out)
-    print("saved", a.out, out.shape[1], "x", out.shape[0])
-    if a.save_debug:
-        np.savez_compressed(a.save_debug, isnet=m.astype(np.float16), alpha=alpha.astype(np.float16),
-                            B=B[::8, ::8].astype(np.float16))
+    return alpha, C
 
 
 if __name__ == "__main__":

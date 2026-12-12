@@ -317,6 +317,12 @@ def main():
     qa = dict(rgb_max_err_255=float(err_rgb[m].max() * 255), rgb_p999_err_255=float(np.percentile(err_rgb[m], 99.9) * 255),
               rgb_mean_err_255=float(err_rgb[m].mean() * 255), alpha_max_err_255=float(err_a.max() * 255),
               alpha_p999_err_255=float(np.percentile(err_a[A > 0], 99.9) * 255), unassigned_px=unassigned)
+    # drawn pixels lost by the cutout: clearly not background colour (> 0.12 from the local
+    # background) in the upscale, but (almost) transparent in the cutout -- e.g. outlines
+    from cutout import bg_field
+    known = cv2.erode((A == 0).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    diff = np.linalg.norm(U - bg_field(U, known), axis=2)
+    qa["drawn_px_dropped"] = int(((diff > 0.12) & (A < 0.05)).sum())
     print("QA", qa)
 
     # ------------------------------------------------------------------ PSD
