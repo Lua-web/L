@@ -323,6 +323,12 @@ def main():
     known = cv2.erode((A == 0).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
     diff = np.linalg.norm(U - bg_field(U, known), axis=2)
     qa["drawn_px_dropped"] = int(((diff > 0.12) & (A < 0.05)).sum())
+    # outline check: centre pixels of drawn lines near the silhouette (outlines, loose strand
+    # lines; d >= 0.08) that came out half transparent or worse
+    from cutout import stroke_alpha
+    line_c = stroke_alpha(diff, A == 0) >= 0.999
+    qa["outline_centre_px"] = int(line_c.sum())
+    qa["outline_centre_weak_px"] = int((line_c & (A < 0.7)).sum())
     print("QA", qa)
 
     # ------------------------------------------------------------------ PSD

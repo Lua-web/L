@@ -68,6 +68,7 @@ def main():
         sheer = np.asarray(Image.open(a.sheer)) > 127
     bgmask, B, dist = hard_background(I, m, sheer)
     alpha, C = soft_edge(I, bgmask, B, dist, sheer)
+    C = retouch(C, I, RETOUCH)
 
     H, W = alpha.shape
     out = np.zeros((H + a.pad_top, W + 2 * a.pad_side, 4), np.float32)
@@ -78,6 +79,33 @@ def main():
     if a.save_debug:
         np.savez_compressed(a.save_debug, isnet=m.astype(np.float16), alpha=alpha.astype(np.float16),
                             B=B[::8, ::8].astype(np.float16))
+
+
+# Upscale artefacts: marks that are a faint smudge in the 960x1280 source but that the
+# upscaler drew as hard dark lines (upscaled-frame boxes x0, y0, x1, y1).
+RETOUCH = [
+    (2606, 3052, 2614, 3072),   # fold mark hanging from the sleeve edge above the right cuff
+]
+
+
+def retouch(C, I, boxes, thr=0.025):
+    """Inpaint the dark line pixels (darker than the 9 px median) inside each box."""
+    L = I.mean(2)
+    dark = cv2.medianBlur((L * 255).astype(np.uint8), 9).astype(np.float32) / 255 - L > thr
+    mask = np.zeros(L.shape, np.uint8)
+    inbox = np.zeros(L.shape, bool)
+    for x0, y0, x1, y1 in boxes:
+        mask[y0:y1, x0:x1] = dark[y0:y1, x0:x1]
+        inbox[y0:y1, x0:x1] = True
+    mask = (cv2.dilate(mask, np.ones((3, 3), np.uint8)) > 0) & inbox
+    if not mask.any():
+        return C
+    C8 = (C.clip(0, 1) * 255 + 0.5).astype(np.uint8)
+    fixed = cv2.inpaint(C8, mask.astype(np.uint8), 4, cv2.INPAINT_TELEA).astype(np.float32) / 255
+    C = C.copy()
+    C[mask] = fixed[mask]
+    print("retouched upscale artefact px", int(mask.sum()))
+    return C
 
 
 def hard_background(I, m, sheer=None, neck=3):
@@ -202,8 +230,28 @@ def faint_zone(bgmask, dist, sheer=None, hi=0.14, r=2, thin=14.0, feather=6):
     return w
 
 
+def stroke_alpha(dist, bgmask, near=16, s=1.2, rmin=0.02, dmin=0.045, lo=0.03, hi=0.08):
+    """Alpha for thin strokes (outline / highlight lines of loose strands) near the background.
+
+    A stroke is a ridge of the contrast map d (Hessian at scale s): it is opaque once it is
+    clearly off the background colour (d >= hi) and fades below that, so a pale strand line
+    stays continuous instead of breaking where its contrast dips. Returns 0 off strokes.
+    """
+    g = cv2.GaussianBlur(dist.astype(np.float32), (0, 0), s)
+    dxx = cv2.Sobel(g, cv2.CV_32F, 2, 0, ksize=3)
+    dyy = cv2.Sobel(g, cv2.CV_32F, 0, 2, ksize=3)
+    dxy = cv2.Sobel(g, cv2.CV_32F, 1, 1, ksize=3)
+    lmin = (dxx + dyy) / 2 - np.sqrt(((dxx - dyy) / 2) ** 2 + dxy ** 2)
+    ridge = np.maximum(-lmin, 0) * s * s
+    dbg = cv2.distanceTransform((~bgmask).astype(np.uint8), cv2.DIST_L2, 3)
+    # the centre of the line only: its anti-aliased sides keep their unmixing alpha
+    centre = dist >= 0.75 * cv2.dilate(dist.astype(np.float32), np.ones((3, 3), np.uint8))
+    core = (ridge > rmin) & (dist > dmin) & (dbg <= near) & centre
+    return np.where(core, ((dist - lo) / (hi - lo)).clip(0, 1), 0).astype(np.float32)
+
+
 def soft_edge(I, bgmask, B, dist, sheer=None, R=4, rad=3, cos_min=0.7, boost=0.9, speck=600,
-              blur_sigma=1.2, lo=0.05, hi=0.12, piece=400):
+              blur_sigma=1.2, lo=0.05, hi=0.12, piece=400, strokes=True, fill=5, bay=250):
     """Alpha and decontaminated colour in a band of R px next to the background.
 
     Each edge pixel is unmixed against the strongest pixel within `rad` px that lies in the same
@@ -272,6 +320,29 @@ def soft_edge(I, bgmask, B, dist, sheer=None, R=4, rad=3, cos_min=0.7, boost=0.9
     lowc = cv2.dilate(lowc.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     lowc &= cv2.dilate((~bgmask).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     alpha[lowc] = cv2.GaussianBlur(alpha, (0, 0), blur_sigma)[lowc]
+    # thin strand strokes stay crisp and unbroken (the blur above halves a 2 px line)
+    if strokes:
+        alpha = np.maximum(alpha, stroke_alpha(dist, bgmask))
+    # a small bay bitten into the soft, unlined edge of a pale lock (the background growth ran
+    # into a low-contrast streak) is filled: concavities up to 2*fill px wide whose rim has no
+    # outline. Gaps between outlined strands are left open.
+    if fill:
+        solid = (alpha >= 0.5).astype(np.uint8)
+        ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * fill + 1, 2 * fill + 1))
+        F = (cv2.morphologyEx(solid, cv2.MORPH_CLOSE, ker) > 0) & (solid == 0)
+        nf, labf, stf, _ = cv2.connectedComponentsWithStats(F.astype(np.uint8), connectivity=8)
+        if nf > 1:
+            labd = cv2.dilate(labf.astype(np.float32), np.ones((5, 5), np.uint8)).astype(np.int32)
+            ring = (labd > 0) & ~F & (solid > 0)
+            rmax = np.zeros(nf)
+            np.maximum.at(rmax, labd[ring], dist[ring])
+            ok = (stf[:, cv2.CC_STAT_AREA] <= bay) & (rmax < 0.12)
+            ok[0] = False
+            fillm = ok[labf]
+            alpha[fillm] = 1
+            soft = cv2.dilate(fillm.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+            clg = cv2.morphologyEx(alpha, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+            alpha[soft] = np.maximum(alpha, clg)[soft]
     alpha[alpha < 0.02] = 0
     alpha[alpha > 0.985] = 1
 

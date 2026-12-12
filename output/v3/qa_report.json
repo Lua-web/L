@@ -2,11 +2,13 @@
  "qa": {
   "rgb_max_err_255": 3.039836883544922e-05,
   "rgb_p999_err_255": 1.519918441772461e-05,
-  "rgb_mean_err_255": 1.3152043720765505e-07,
+  "rgb_mean_err_255": 1.2824608575101593e-07,
   "alpha_max_err_255": 0.0,
   "alpha_p999_err_255": 0.0,
   "unassigned_px": 0,
-  "drawn_px_dropped": 14
+  "drawn_px_dropped": 17,
+  "outline_centre_px": 76404,
+  "outline_centre_weak_px": 155
  },
  "layers": {
   "moonpin": {
@@ -54,7 +56,7 @@
    "underpaint": 51745
   },
   "bangs_L3": {
-   "visible": 88203,
+   "visible": 88213,
    "underpaint": 72527
   },
   "bangs_R3": {
@@ -174,7 +176,7 @@
    "underpaint": 181472
   },
   "cuff_R": {
-   "visible": 40875,
+   "visible": 40865,
    "underpaint": 0
   },
   "band_R": {
@@ -187,7 +189,7 @@
   },
   "hand_R": {
    "visible": 65116,
-   "underpaint": 15944
+   "underpaint": 15934
   },
   "arm_R": {
    "visible": 0,
@@ -234,11 +236,11 @@
    "underpaint": 297004
   },
   "back_top": {
-   "visible": 123291,
-   "underpaint": 1114576
+   "visible": 123262,
+   "underpaint": 1114586
   },
   "back_L_in_up": {
-   "visible": 205711,
+   "visible": 205738,
    "underpaint": 526720
   },
   "back_L_in_low": {
@@ -246,11 +248,11 @@
    "underpaint": 1045712
   },
   "back_L_out_up": {
-   "visible": 76111,
-   "underpaint": 23546
+   "visible": 76192,
+   "underpaint": 23543
   },
   "back_L_out_low": {
-   "visible": 49875,
+   "visible": 49865,
    "underpaint": 3425
   },
   "back_R_in_up": {
@@ -259,14 +261,14 @@
   },
   "back_R_in_low": {
    "visible": 173558,
-   "underpaint": 959879
+   "underpaint": 959888
   },
   "back_R_out_up": {
-   "visible": 100834,
+   "visible": 100764,
    "underpaint": 34419
   },
   "back_R_out_low": {
-   "visible": 87751,
+   "visible": 87747,
    "underpaint": 6083
   }
  }
