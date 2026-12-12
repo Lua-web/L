@@ -69,6 +69,7 @@ def main():
     bgmask, B, dist = hard_background(I, m, sheer)
     alpha, C = soft_edge(I, bgmask, B, dist, sheer)
     C = retouch(C, I, RETOUCH)
+    alpha, C = finish(alpha, C, I, FINISH)
 
     H, W = alpha.shape
     out = np.zeros((H + a.pad_top, W + 2 * a.pad_side, 4), np.float32)
@@ -89,6 +90,110 @@ RETOUCH = [
     # fold mark hanging from the sleeve edge above the right cuff, up to the edge line
     (2604, 3046, 2614, 3072, ((2611.5, 3043), (2601.5, 3053))),
 ]
+
+
+# Hand finishing of edges the rules leave torn (upscaled frame), where a filled strand's side line
+# ends in a step or ragged teeth:
+#   ("edge", (xa, ya), (xb, yb), side, deg): a near-vertical edge of a solid lock. (xa, ya)-(xb, yb)
+#     is a guide line inside the lock; on each row the edge is found by walking from it towards
+#     `side` (-1 left, +1 right) to the first pixel with alpha < 0.5. A polynomial of degree `deg`
+#     in y is fitted to those edge points and the edge is redrawn on it (anti-aliased): dents
+#     are filled with the drawn colour, teeth sticking out (<= 4 px) are cleared.
+#   ("taper", ya, yb, base, side[, "set"]): a strand running along a line ends bluntly. `base` is 3
+#     points (x, y) on the outer edge of that line; the strand's width past it, measured on row ya,
+#     shrinks along a cosine to nothing at row yb (yb may be above ya). Only cuts unless "set",
+#     which also fills the wedge (drawn colour) so a band starts without a ledge.
+#   ("clear", polygon): the polygon becomes transparent (anti-aliased, 4x supersampled).
+FINISH = [
+    # moon-pin strand: the step where its faint left side line ends becomes one smooth edge
+    ("edge", (1906, 474), (1927, 528), -1, 3),
+    # V-shaped gap over the right shoulder: smooth left edge for the strand on its right
+    ("edge", (2306, 1597), (2334, 1680), -1, 3),
+    # strand above the right shoulder: taper its blunt end into the outline instead of a square cut
+    ("taper", 1356, 1406, [(2104, 1360), (2127, 1384), (2150, 1405)], 1),
+    # lower-right strand tip: the filled band past its faint outer line starts with a ledge -> widen it from nothing
+    ("taper", 2256, 2232, [(2727, 2233), (2729, 2241), (2732, 2256)], 1, "set"),
+]
+
+
+def finish(alpha, C, I, ops, ss=4, ox=0, oy=0, reach=14, tooth=4):
+    alpha, C = alpha.copy(), C.copy()
+    H, W = alpha.shape
+    touched = np.zeros((H, W), bool)
+    for op in ops:
+        if op[0] == "edge":
+            _, (xa, ya), (xb, yb), side, deg = op
+            xa, xb, ya, yb = xa - ox, xb - ox, ya - oy, yb - oy
+            if not (0 <= ya and yb < H):
+                continue
+            ys = np.arange(ya, yb + 1)
+            xg = np.round(xa + (xb - xa) * (ys - ya) / (yb - ya)).astype(int)
+            xe = []
+            for y, x in zip(ys, xg):
+                k = 0
+                while k < reach and 0 <= x + side * (k + 1) < W and alpha[y, x + side * (k + 1)] >= 0.5:
+                    k += 1
+                xe.append(x + side * k + side * 0.5)
+            fit = np.polyval(np.polyfit(ys, np.array(xe, np.float64), deg), ys)
+            for y, x, xf in zip(ys, xg, fit):
+                lo, hi = sorted((x, int(np.floor(xf)) + side * (tooth + 1)))
+                xs = np.arange(max(lo, 0), min(hi, W - 1) + 1)
+                cov = np.clip(side * (xf - xs) + 0.5, 0, 1)   # 1 on the hair side of the fitted edge
+                cov[cov > 0.98], cov[cov < 0.02] = 1, 0
+                old = alpha[y, xs]
+                grow = cov > old + 1e-3
+                C[y, xs[grow]] = I[y, xs[grow]]
+                alpha[y, xs] = cov
+                touched[y, max(lo - 3, 0):min(hi + 4, W)] = True
+        elif op[0] == "taper":
+            # narrow a strand to nothing along the outer edge of the line it runs into: full width at
+            # row ya, nothing at row yb (either order), base = 3 points (x, y) on that edge, side = +1 / -1
+            # where the strand lies past the base; mode "min" only cuts, "set" also fills the wedge
+            _, ya, yb, base, side, *mode = op
+            fill = mode == ["set"]
+            ya, yb = ya - oy, yb - oy
+            if not (0 <= min(ya, yb) and max(ya, yb) < H):
+                continue
+            pb = np.polyfit([q[1] - oy for q in base], [q[0] - ox for q in base], 2)
+            xb0 = int(round(np.polyval(pb, ya)))
+            w0 = 0
+            while w0 < 4 * reach and 0 <= xb0 + side * (w0 + 1) < W and alpha[ya, xb0 + side * (w0 + 1)] >= 0.5:
+                w0 += 1
+            for y in range(ya, yb + (1 if yb > ya else -1), 1 if yb > ya else -1):
+                t = (y - ya) / (yb - ya)
+                xbase = np.polyval(pb, y)
+                xt = xbase + side * (w0 * 0.5 * (1 + np.cos(np.pi * t)) + 0.5)
+                xs = np.round(xbase).astype(int) + side * np.arange(-1, w0 + tooth + 2)
+                xs = xs[(xs >= 0) & (xs < W)]
+                cov = np.clip(side * (xt - xs) + 0.5, 0, 1)
+                cov[cov > 0.98], cov[cov < 0.02] = 1, 0
+                if fill:
+                    grow = cov > alpha[y, xs] + 1e-3
+                    C[y, xs[grow]] = I[y, xs[grow]]
+                    alpha[y, xs] = cov
+                else:
+                    alpha[y, xs] = np.minimum(alpha[y, xs], cov)
+                touched[y, xs.min():xs.max() + 1] = True
+        else:
+            _, poly = op
+            pts = np.array(poly, np.float64) - (ox, oy)
+            x0, y0 = np.floor(pts.min(0)).astype(int) - 2
+            x1, y1 = np.ceil(pts.max(0)).astype(int) + 3
+            if x1 <= 0 or y1 <= 0 or x0 >= W or y0 >= H:
+                continue
+            m = np.zeros(((y1 - y0) * ss, (x1 - x0) * ss), np.uint8)
+            cv2.fillPoly(m, [np.round((pts - (x0, y0)) * ss).astype(np.int32)], 255)
+            cov = cv2.resize(m.astype(np.float32) / 255, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
+            X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x1, W), min(y1, H)
+            sl = np.s_[Y0:Y1, X0:X1]
+            alpha[sl] = np.minimum(alpha[sl], 1 - cov[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0])
+            touched[sl] = True
+    # crumbs the redrawn edges cut off from the figure
+    n, lab, st, _ = cv2.connectedComponentsWithStats((alpha > 0.01).astype(np.uint8), connectivity=8)
+    crumb = (st[:, cv2.CC_STAT_AREA] <= 4) & (np.bincount(lab[touched], minlength=n) > 0)
+    crumb[0] = False
+    alpha[crumb[lab]] = 0
+    return alpha, C
 
 
 def retouch(C, I, boxes, thr=0.025, sigma=3.0, pad=10):
@@ -315,7 +420,7 @@ def strand_fill(I, B, dist, bgmask, W=14, near=24, cos_max=-0.3):
 
 
 def soft_edge(I, bgmask, B, dist, sheer=None, R=4, rad=3, cos_min=0.7, boost=0.9, speck=600,
-              blur_sigma=1.2, lo=0.05, hi=0.12, piece=400, strokes=True, fill=5, bay=250, pair=14, faint_marks=True, crisp=(0.2, 0.6), hole=40, notch=7, bump=5, slit=150, crisp_pair=True, crisp_blur=1.0):
+              blur_sigma=1.2, lo=0.05, hi=0.12, piece=400, strokes=True, fill=5, bay=250, pair=14, faint_marks=True, crisp=(0.2, 0.6), hole=40, notch=7, bump=5, slit=150, crisp_pair=True, crisp_blur=1.0, spur=5):
     """Alpha and decontaminated colour in a band of R px next to the background.
 
     Each edge pixel is unmixed against the strongest pixel within `rad` px that lies in the same
@@ -417,6 +522,7 @@ def soft_edge(I, bgmask, B, dist, sheer=None, R=4, rad=3, cos_min=0.7, boost=0.9
         near_sf = cv2.dilate(sf.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) > 0
     # barely visible marks floating in the background (a faint line in a gap between locks)
     # read as scratches once cut out: drop them where they are surrounded by background
+    dropped = None
     if faint_marks:
         _, weak = stroke_cores(dist, bgmask)
         n3, lab3 = cv2.connectedComponents(weak.astype(np.uint8), connectivity=8)
@@ -429,6 +535,7 @@ def soft_edge(I, bgmask, B, dist, sheer=None, R=4, rad=3, cos_min=0.7, boost=0.9
             iso[0] = False
             drop = iso[reg] & Z & (alpha < 1)
             alpha[drop] = 0
+            dropped = drop
     # faint hair is either there or not: a wide half-transparent ramp reads as a ghost or a
     # smudge once cut out, so the faint zone's alpha is steepened to a 1-2 px transition
     if crisp:
@@ -458,6 +565,26 @@ def soft_edge(I, bgmask, B, dist, sheer=None, R=4, rad=3, cos_min=0.7, boost=0.9
         cln = cv2.morphologyEx(alpha * (alpha >= 0.5), cv2.MORPH_CLOSE,
                                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (notch, notch)))
         alpha[near_sf] = np.maximum(alpha, cln)[near_sf]
+    # where a faint line was dropped, the bit of it that stuck to the hair (solid, sometimes drawn
+    # strongly) is left as a spike beside the strand: thin (< `spur` px), short (<= 80 px) solid
+    # remnants touching the dropped line are removed too
+    if spur and dropped is not None and dropped.any():
+        near_d = cv2.dilate(dropped.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+        m = (alpha >= 0.5).astype(np.uint8)
+        op = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (spur, spur)))
+        cand = (near_d & (m > 0) & (op == 0)).astype(np.uint8)
+        n5, lab5, st5, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+        touch = (cv2.dilate(dropped.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & (cand > 0)
+        # a remnant runs out to a free end inside the dropped line's surroundings; a lock or line
+        # that leaves those surroundings is not a remnant
+        edge = (cand > 0) & ~(cv2.erode(near_d.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+        rm = ((np.bincount(lab5[touch], minlength=n5) > 0) & (st5[:, cv2.CC_STAT_AREA] <= 80)
+              & (np.bincount(lab5[edge], minlength=n5) == 0))
+        rm[0] = False
+        rmm = rm[lab5]
+        # with the faint fringe around it, which would otherwise stay as a ghost line
+        rmm = (cv2.dilate(rmm.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ((alpha < 0.5) | rmm)
+        alpha[rmm] = 0
     # pin holes (<= hole px) and thin slits (<= slit px, at most 5-6 px wide) left between strokes
     # inside hair are closed
     if hole:
