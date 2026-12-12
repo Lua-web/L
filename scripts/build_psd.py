@@ -1,0 +1,428 @@
+"""Step 4-6: per-layer pixels with underpaint, layered PSD, QA.
+
+Each layer =
+  core      : its exclusive visible pixels (label map)   -> original colour, alpha = cutout alpha
+  spill     : 1 px anti-aliased edge over LOWER neighbours -> original colour, alpha = A * soft
+  underpaint: hidden area under UPPER layers inside the part's extent
+              -> colour diffused from the part's own pixels (no foreign colours), opaque
+Because every visible contribution uses the original colour, the default composite
+reproduces the cutout.
+
+usage: python3 build_psd.py UPSCALED CUTOUT LABELS_DIR OUT_DIR
+"""
+import json
+import os
+import sys
+import numpy as np
+import cv2
+from PIL import Image, ImageDraw, ImageFont
+from psd_tools import PSDImage
+from psd_tools.api.layers import PixelLayer, Group
+from psd_tools.constants import Tag, Compression
+
+sys.path.insert(0, os.path.dirname(__file__))
+from parts_masks import LAYERS, IDX, POLY, H, W, poly_mask  # noqa: E402
+
+PAD_TOP, PAD_SIDE = 240, 120
+CW, CH = W + 2 * PAD_SIDE, H + PAD_TOP
+
+# ----------------------------------------------------------- hidden extents
+EXT_POLY = {
+    "face": [(1180, 560), (1300, 520), (1450, 500), (1600, 520), (1760, 560), (1845, 700), (1865, 900),
+             (1850, 1000), (1800, 1065), (1700, 1150), (1600, 1212), (1500, 1236), (1400, 1212), (1300, 1150),
+             (1200, 1065), (1148, 1000), (1135, 900), (1150, 700)],
+    "white_R": [(1168, 872), (1210, 835), (1260, 815), (1320, 806), (1372, 814), (1402, 840), (1408, 870),
+                (1382, 899), (1330, 913), (1270, 913), (1218, 899)],
+    "white_L": [(1562, 852), (1600, 820), (1650, 806), (1712, 811), (1762, 834), (1798, 858), (1762, 886),
+                (1712, 901), (1650, 906), (1600, 901), (1574, 881)],
+    "neck": [(1325, 1080), (1665, 1080), (1690, 1500), (1300, 1500)],
+    "body": [(1320, 1380), (1670, 1380), (1770, 1430), (1910, 1450), (2015, 1500), (2065, 1600), (2065, 1800),
+             (2000, 2010), (1800, 2060), (1500, 2090), (1200, 2060), (950, 2010), (880, 1800), (880, 1600),
+             (930, 1500), (1050, 1450), (1210, 1430)],
+    "top": [(1120, 1790), (1890, 1790), (1860, 2100), (1805, 2200), (1795, 2475), (1195, 2475), (1185, 2200),
+            (1130, 2100)],
+    "skirt_back": [(1000, 2950), (1880, 2950), (1925, 3840), (980, 3840)],
+    "leg_R": [(1000, 3000), (1150, 2990), (1300, 3010), (1420, 3060), (1452, 3120), (1456, 3840), (985, 3840),
+              (935, 3500), (940, 3250), (965, 3100)],
+    "leg_L": [(1910, 3000), (1760, 2990), (1610, 3010), (1490, 3060), (1458, 3120), (1456, 3840), (1925, 3840),
+              (1975, 3500), (1970, 3250), (1945, 3100)],
+    "back_up": [(980, 140), (1920, 140), (2060, 400), (2110, 800), (2070, 1500), (830, 1500), (800, 800),
+                (880, 400)],
+}
+DILATE_EXT = {  # extent = own pixels dilated by n px (inside upper layers)
+    "hand_R": 70, "hand_L": 70, "band_R": 40, "band_L": 40, "choker": 30, "frill_up": 25,
+    "bangs_C": 70, "bangs_L": 70, "bangs_R": 70, "side_L": 45, "side_R": 45, "ribbontail": 30,
+    "hairbow": 15, "waistbow": 0, "garter": 10, "cuff_L": 0, "cuff_R": 0,
+}
+# thin line art / small accessories get no underpaint
+NO_UNDER = {"brow_L", "brow_R", "crease_L", "crease_R", "lashup_L", "lashup_R", "lashlow_L", "lashlow_R",
+            "hilite_L", "hilite_R", "mouth", "earring_L", "earring_R", "moonpin", "ahoge", "neckbow", "waistbow",
+            "cuff_L", "cuff_R"}
+HAIR = {"ahoge", "bangs_C", "bangs_L", "bangs_R", "side_L", "side_R", "back_up", "back_mid_L", "back_mid_R",
+        "back_low_L", "back_low_R"}
+SKIN = {"face", "neck", "body", "leg_L", "leg_R", "hand_L", "hand_R"}
+IRIS = {"R": (1314, 862, 57, 47), "L": (1646, 857, 57, 45)}
+ARM_PATH = {  # centre line (shoulder -> elbow -> wrist) and half widths, for the hidden arms
+    "R": [((960, 1540), 72), ((870, 2000), 62), ((780, 2450), 55), ((610, 2830), 50), ((450, 3150), 45),
+          ((380, 3260), 42)],
+    "L": [((1930, 1540), 72), ((2020, 2000), 62), ((2110, 2450), 55), ((2280, 2830), 50), ((2440, 3150), 45),
+          ((2510, 3260), 42)],
+}
+
+
+def poly(pts, shape=(H, W)):
+    m = np.zeros(shape, np.uint8)
+    cv2.fillPoly(m, [np.array(pts, np.int32)], 1)
+    return m.astype(bool)
+
+
+def propagate(color, weight):
+    """Smooth push-pull interpolation: fills unknown pixels from weighted known ones
+    without the banding of a fixed set of blur radii."""
+    c = color * weight[..., None]
+    w = weight.astype(np.float32).copy()
+    pyr = [(c, w)]
+    while max(c.shape[:2]) > 1:
+        h, wd = c.shape[:2]
+        nh, nw = (h + 1) // 2, (wd + 1) // 2
+        c = cv2.resize(c, (nw, nh), interpolation=cv2.INTER_AREA) * 4
+        w = cv2.resize(w, (nw, nh), interpolation=cv2.INTER_AREA) * 4
+        pyr.append((c, w))
+    c, w = pyr[-1]
+    tot = weight.sum()
+    mean = (color * weight[..., None]).reshape(-1, 3).sum(0) / tot if tot > 0 else color.reshape(-1, 3).mean(0)
+    est = np.where((w > 1e-6)[..., None], c / np.maximum(w, 1e-6)[..., None], mean)
+    for c, w in reversed(pyr[:-1]):
+        up = cv2.resize(est, (c.shape[1], c.shape[0]), interpolation=cv2.INTER_LINEAR)
+        wc = np.clip(w, 0, 1)[..., None]
+        est = (c / np.maximum(w, 1e-6)[..., None]) * wc + up * (1 - wc)
+    return est
+
+
+def bbox_of(m, pad, shape=(H, W)):
+    ys, xs = np.nonzero(m)
+    if len(ys) == 0:
+        return None
+    return (max(xs.min() - pad, 0), max(ys.min() - pad, 0),
+            min(xs.max() + pad + 1, shape[1]), min(ys.max() + pad + 1, shape[0]))
+
+
+def arm_mask(side):
+    m = np.zeros((H, W), np.uint8)
+    pts = ARM_PATH[side]
+    for (p0, w0), (p1, w1) in zip(pts[:-1], pts[1:]):
+        for t in np.linspace(0, 1, 40):
+            x = p0[0] + (p1[0] - p0[0]) * t
+            y = p0[1] + (p1[1] - p0[1]) * t
+            cv2.circle(m, (int(x), int(y)), int(w0 + (w1 - w0) * t), 1, -1)
+    return m.astype(bool)
+
+
+def main():
+    up_path, cut_path, lab_dir, out_dir = sys.argv[1:5]
+    os.makedirs(out_dir, exist_ok=True)
+    U = np.asarray(Image.open(up_path).convert("RGB"), np.float32) / 255.0
+    Cp = np.asarray(Image.open(cut_path), np.float32) / 255.0
+    Cc = Cp[PAD_TOP:PAD_TOP + H, PAD_SIDE:PAD_SIDE + W]
+    C, A = Cc[..., :3].copy(), Cc[..., 3].copy()
+    label = np.asarray(Image.open(os.path.join(lab_dir, "labels.png")))
+    lum = C @ np.array([0.299, 0.587, 0.114], np.float32)
+    solid = (A >= 0.99).astype(np.float32)
+
+    allv = (label > 0).astype(np.float32)
+    blur_all = cv2.GaussianBlur(allv, (0, 0), 0.8)
+    yy, xx = np.mgrid[0:H, 0:W]
+
+    layers = {}   # key -> (rgba float32 HxWx4 crop, (x0,y0))
+    report = {}
+    for k, ko, en, grp in LAYERS:
+        i = IDX[k]
+        core = label == i
+        upper = (label > 0) & (label < i)
+        # ---- extent of hidden part
+        ext = np.zeros((H, W), bool)
+        if k in EXT_POLY:
+            ext |= poly(EXT_POLY[k])
+        if k == "skirt_back":
+            ext |= poly_mask("skirt_back_R") | poly_mask("skirt_back_L")
+        if k == "skirt_front":
+            ext |= poly_mask("skirt_zone")
+        if k in ("sleeve_R", "sleeve_L"):
+            ext |= poly_mask(k + "_zone")
+        if k.startswith("iris_"):
+            cx, cy, rx, ry = IRIS[k[-1]]
+            ext |= (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1.0)
+        if k.startswith("white_"):
+            ext |= poly(EXT_POLY[k])
+        if k.startswith("arm_"):
+            ext |= arm_mask(k[-1])
+        if k == "back_mid_R":
+            ext |= (yy >= 1420) & (yy < 2600) & (xx < 1474)   # 24px under Mid_L
+        if k == "back_mid_L":
+            ext |= (yy >= 1420) & (yy < 2600) & (xx >= 1450)
+        if k == "back_low_R":
+            ext |= (yy >= 2500) & (xx < 1474)   # 24px under Low_L
+        if k == "back_low_L":
+            ext |= (yy >= 2500) & (xx >= 1450)
+        if k in DILATE_EXT and DILATE_EXT[k] > 0:
+            n = DILATE_EXT[k]
+            ext |= cv2.dilate(core.astype(np.uint8),
+                              cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * n + 1, 2 * n + 1))).astype(bool)
+        ring = cv2.dilate(core.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+        under = (ext | ring) & upper & ~core
+        if k == "back_up":   # behind the whole head too (head turns)
+            under = ext & (label > 0) & (label < i) & ~core
+        if k in NO_UNDER:
+            under = np.zeros((H, W), bool)
+        # mouth interior: painted, hidden by default
+        if k == "mouthinner":
+            m = np.zeros((H, W), np.uint8)
+            cv2.ellipse(m, (1490, 1068), (54, 30), 0, 0, 180, 1, -1)
+            cv2.ellipse(m, (1490, 1066), (60, 8), 0, 0, 360, 1, -1)
+            under = m.astype(bool)
+
+        box = bbox_of(core | under, 4)
+        if box is None:
+            report[k] = dict(visible=0, underpaint=0)
+            continue
+        x0, y0, x1, y1 = box
+        sl = (slice(y0, y1), slice(x0, x1))
+        c_core, c_under = core[sl], under[sl]
+        rgba = np.zeros((y1 - y0, x1 - x0, 4), np.float32)
+
+        # ---- underpaint colour
+        if c_under.any():
+            if k.startswith("arm_"):
+                src = (label == IDX["hand_" + k[-1]]) | (label == IDX["body"])
+                base = np.median(C[src & (A > 0.99)], axis=0)
+                d = cv2.distanceTransform(c_under.astype(np.uint8) | 0, cv2.DIST_L2, 5)
+                full = arm_mask(k[-1])[sl].astype(np.uint8)
+                dd = cv2.distanceTransform(full, cv2.DIST_L2, 5)
+                shade = np.clip(dd / 18.0, 0, 1)[..., None]
+                edge = base * np.array([0.93, 0.86, 0.88])
+                fillc = edge * (1 - shade) + base * shade
+                del d
+            elif k == "mouthinner":
+                fillc = np.zeros((y1 - y0, x1 - x0, 3), np.float32) + np.array([0.55, 0.22, 0.32])
+                tongue = np.zeros((y1 - y0, x1 - x0), np.uint8)
+                cv2.ellipse(tongue, (1490 - x0, 1092 - y0), (34, 14), 0, 180, 360, 1, -1)
+                fillc[tongue.astype(bool)] = np.array([0.91, 0.55, 0.60])
+                teeth = np.zeros((y1 - y0, x1 - x0), np.uint8)
+                cv2.ellipse(teeth, (1490 - x0, 1068 - y0), (46, 7), 0, 0, 180, 1, -1)
+                fillc[teeth.astype(bool)] = np.array([0.98, 0.96, 0.98])
+            else:
+                er = cv2.erode(c_core.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+                loc = cv2.blur(lum[sl], (25, 25))
+                src = er & (lum[sl] > loc - 0.06) & (A[sl] > 0.99)
+                if k in SKIN:
+                    cs = C[sl]
+                    src &= (cs[..., 0] - cs[..., 2] > 0.01) & (lum[sl] > 0.80)   # skin colours only
+                if k in HAIR:
+                    cs = C[sl]
+                    src &= cs[..., 2] >= cs[..., 0] - 0.02          # no gold / skin colours in hair fills
+                    n_, lab_, st_, _ = cv2.connectedComponentsWithStats(src.astype(np.uint8), connectivity=8)
+                    keep = np.zeros(n_, bool)
+                    keep[1:] = st_[1:, cv2.CC_STAT_AREA] >= 3000   # ignore stray islands
+                    if keep.any():
+                        src = keep[lab_]
+                if src.sum() < 30:
+                    src = c_core & (A[sl] > 0.5)
+                if src.sum() < 5:      # nothing of its own visible: borrow the local colours
+                    src = (A[sl] > 0.99)
+                fillc = propagate(C[sl], src.astype(np.float32))
+            rgba[..., :3][c_under] = fillc[c_under]
+            # soft 1 px outer edge on the underpaint so it never shows a jagged rim
+            feather = np.clip(cv2.GaussianBlur((c_under | c_core).astype(np.float32), (0, 0), 0.8) * 2, 0, 1)
+            if k == "mouthinner":
+                rgba[..., 3][c_under] = feather[c_under]
+            else:
+                rgba[..., 3][c_under] = (solid[sl] * feather)[c_under]
+
+        # ---- visible core + 1px spill over lower neighbours
+        rgba[..., :3][c_core] = C[sl][c_core]
+        rgba[..., 3][c_core] = A[sl][c_core]
+        soft = cv2.GaussianBlur(core.astype(np.float32)[sl], (0, 0), 0.8) / np.maximum(blur_all[sl], 1e-3)
+        lower = (label[sl] > i)
+        spill = lower & (soft > 0.02) & ~c_core & (solid[sl] > 0)
+        rgba[..., :3][spill] = C[sl][spill]
+        rgba[..., 3][spill] = np.clip(soft[spill], 0, 1) * A[sl][spill]
+        # spill pixels that also carry underpaint keep the stronger alpha of the two
+        both = spill & c_under
+        rgba[..., 3][both] = np.maximum(rgba[..., 3][both], solid[sl][both])
+        layers[k] = (rgba, (x0, y0))
+        report[k] = dict(visible=int(c_core.sum()), underpaint=int(c_under.sum()))
+        print(f"{ko:12s} vis {c_core.sum():8d}  under {c_under.sum():8d}  box {x1 - x0}x{y1 - y0}", flush=True)
+
+    hidden = {"mouthinner"}
+
+    # ------------------------------------------------------------ composite QA
+    comp = np.zeros((H, W, 4), np.float32)
+    for k, *_ in reversed(LAYERS):          # bottom -> top
+        if k not in layers or k in hidden:
+            continue
+        rgba, (x0, y0) = layers[k]
+        h, w = rgba.shape[:2]
+        dst = comp[y0:y0 + h, x0:x0 + w]
+        a = rgba[..., 3:4]
+        out_a = a + dst[..., 3:4] * (1 - a)
+        out_c = (rgba[..., :3] * a + dst[..., :3] * dst[..., 3:4] * (1 - a)) / np.maximum(out_a, 1e-6)
+        dst[..., :3] = out_c
+        dst[..., 3:4] = out_a
+    ref = np.concatenate([C, A[..., None]], 2)
+    m = A > 0.5
+    err_rgb = np.abs(comp[..., :3] - ref[..., :3]).max(2)
+    err_a = np.abs(comp[..., 3] - A)
+    unassigned = int(((A > 0) & (label == 0)).sum())
+    qa = dict(rgb_max_err_255=float(err_rgb[m].max() * 255), rgb_p999_err_255=float(np.percentile(err_rgb[m], 99.9) * 255),
+              rgb_mean_err_255=float(err_rgb[m].mean() * 255), alpha_max_err_255=float(err_a.max() * 255),
+              alpha_p999_err_255=float(np.percentile(err_a[A > 0], 99.9) * 255), unassigned_px=unassigned)
+    print("QA", qa)
+
+    # ------------------------------------------------------------------ PSD
+    psd = PSDImage.new(mode="RGBA", size=(CW, CH), depth=8)
+
+    def name(layer, ko, en):
+        layer._record.name = en
+        layer._record.tagged_blocks.set_data(Tag.UNICODE_LAYER_NAME, ko)
+
+    def to_pil(rgba):
+        return Image.fromarray((np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
+
+    GROUP_EN = {"머리장식": "HairAcc", "귀걸이": "Earrings", "앞머리": "FrontHair", "옆머리": "SideHair",
+                "얼굴": "Face", "눈_L": "Eye_L", "눈_R": "Eye_R", "목장식": "Neckwear", "팔_L": "Arm_L",
+                "팔_R": "Arm_R", "몸": "Body", "스커트": "Skirt", "다리": "Legs", "뒷머리": "BackHair"}
+    # reference (hidden, bottom)
+    ref_layer = PixelLayer.frompil(Image.fromarray((U * 255 + 0.5).astype(np.uint8)).convert("RGBA"), psd,
+                                   "Reference", PAD_TOP, PAD_SIDE)
+    name(ref_layer, "원본_업스케일 (참고)", "Reference")
+    ref_layer.visible = False
+    groups = {}
+
+    def get_group(path):
+        if path in groups:
+            return groups[path]
+        parts = path.split("/")
+        parent = psd if len(parts) == 1 else get_group("/".join(parts[:-1]))
+        g = Group.new(parent, GROUP_EN.get(parts[-1], parts[-1]))
+        name(g, parts[-1], GROUP_EN.get(parts[-1], parts[-1]))
+        groups[path] = g
+        return g
+
+    # psd-tools appends on top, so walk the list bottom -> top
+    order = list(reversed(LAYERS))
+    # make sure groups are created bottom -> top as well (first appearance from the bottom)
+    for k, ko, en, grp in order:
+        if k not in layers:
+            continue
+        rgba, (x0, y0) = layers[k]
+        g = get_group(grp)
+        lyr = PixelLayer.frompil(to_pil(rgba), g, en, y0 + PAD_TOP, x0 + PAD_SIDE)
+        name(lyr, ko, en)
+        if k in hidden:
+            lyr.visible = False
+    # merged preview = composite on transparent canvas
+    full = np.zeros((CH, CW, 4), np.float32)
+    full[PAD_TOP:, PAD_SIDE:PAD_SIDE + W] = comp
+    u8 = (np.clip(full, 0, 1) * 255 + 0.5).astype(np.uint8)
+    psd._record.image_data.compression = Compression.RLE
+    psd._record.image_data.set_data([u8[..., c].tobytes() for c in range(4)], psd._record.header)
+    psd_path = os.path.join(out_dir, "Amane_Lua_Live2D_parts_v2.psd")
+    psd.save(psd_path)
+    print("saved", psd_path, os.path.getsize(psd_path) / 1e6, "MB")
+
+    # -------------------------------------------------------------- previews
+    np.save(os.path.join(lab_dir, "composite.npy"), (np.clip(comp, 0, 1) * 255).astype(np.uint8))
+    json.dump(dict(qa=qa, layers=report), open(os.path.join(out_dir, "qa_report.json"), "w"),
+              ensure_ascii=False, indent=1)
+    make_previews(layers, comp, label, out_dir, hidden)
+
+
+def checker(h, w, s=16):
+    yy, xx = np.mgrid[0:h, 0:w]
+    c = (((yy // s) + (xx // s)) % 2).astype(np.float32)
+    return (0.82 + 0.12 * c)[..., None].repeat(3, 2)
+
+
+def over(rgba, bg):
+    a = rgba[..., 3:4]
+    return rgba[..., :3] * a + bg * (1 - a)
+
+
+def make_previews(layers, comp, label, out_dir, hidden):
+    font = ImageFont.truetype("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 26)
+    small = ImageFont.truetype("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 18)
+
+    def render(keys_hide=()):
+        out = np.zeros((H, W, 4), np.float32)
+        for k, *_ in reversed(LAYERS):
+            if k not in layers or k in hidden or k in keys_hide:
+                continue
+            rgba, (x0, y0) = layers[k]
+            h, w = rgba.shape[:2]
+            dst = out[y0:y0 + h, x0:x0 + w]
+            a = rgba[..., 3:4]
+            oa = a + dst[..., 3:4] * (1 - a)
+            dst[..., :3] = (rgba[..., :3] * a + dst[..., :3] * dst[..., 3:4] * (1 - a)) / np.maximum(oa, 1e-6)
+            dst[..., 3:4] = oa
+        return out
+
+    s = 0.25
+    tw, th = int(W * s), int(H * s)
+    bg = checker(th, tw, 10)
+
+    def small_img(rgba):
+        r = cv2.resize(rgba, (tw, th), interpolation=cv2.INTER_AREA)
+        return over(r, bg)
+
+    # part map
+    rng = np.random.RandomState(7)
+    cols = rng.uniform(0.15, 1.0, (len(LAYERS) + 1, 3)).astype(np.float32)
+    cols[0] = 1
+    pm = cols[label]
+    pm = np.concatenate([pm, (label > 0)[..., None].astype(np.float32)], 2)
+    panels = [
+        ("합성 결과 (= 컷아웃)", small_img(comp)),
+        ("파츠 지도", small_img(pm)),
+        ("앞머리·옆머리·장식 숨김", small_img(render({"moonpin", "hairbow", "ribbontail", "earring_L", "earring_R",
+                                              "ahoge", "bangs_C", "bangs_L", "bangs_R", "side_L", "side_R"}))),
+        ("의상·소매 숨김", small_img(render({"cuff_L", "band_L", "sleeve_L", "cuff_R", "band_R", "sleeve_R",
+                                       "waistbow", "frill_up", "top", "skirt_front", "skirt_back", "garter",
+                                       "neckbow", "choker", "side_L", "side_R"}))),
+        ("몸·팔·다리 아래 뒷머리만", small_img(render({k for k, *_ in LAYERS if not k.startswith("back_")}))),
+    ]
+    sheet = Image.new("RGB", (tw * len(panels) + 10 * (len(panels) + 1), th + 60), "white")
+    d = ImageDraw.Draw(sheet)
+    for j, (t, im) in enumerate(panels):
+        x = 10 + j * (tw + 10)
+        sheet.paste(Image.fromarray((im * 255).astype(np.uint8)), (x, 50))
+        d.text((x, 10), t, fill=(0, 0, 0), font=font)
+    sheet.save(os.path.join(out_dir, "preview_overview_v2.png"))
+
+    # every layer on its own (cropped to its box)
+    cell = 300
+    keys = [k for k, *_ in LAYERS if k in layers]
+    cols_n = 8
+    rows_n = (len(keys) + cols_n - 1) // cols_n
+    sheet = Image.new("RGB", (cols_n * cell, rows_n * (cell + 50) + 60), "white")
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 14), "아마네 루아 · Live2D 파츠 레이어 v2 (위→아래 순서, 체크무늬=투명, 가려진 부분 밑칠 포함)",
+           fill=(0, 0, 0), font=font)
+    meta = {k: (ko, en) for k, ko, en, _ in LAYERS}
+    for j, k in enumerate(keys):
+        rgba, _ = layers[k]
+        h, w = rgba.shape[:2]
+        sc = min((cell - 12) / w, (cell - 12) / h)
+        r = cv2.resize(rgba, (max(int(w * sc), 1), max(int(h * sc), 1)), interpolation=cv2.INTER_AREA)
+        im = over(r, checker(r.shape[0], r.shape[1], 8))
+        x = (j % cols_n) * cell
+        y = 60 + (j // cols_n) * (cell + 50)
+        sheet.paste(Image.fromarray((im * 255).astype(np.uint8)), (x + 6, y + 6))
+        ko, en = meta[k]
+        d.text((x + 6, y + cell + 2), ko + ("  (숨김)" if k in hidden else ""), fill=(0, 0, 0), font=small)
+        d.text((x + 6, y + cell + 24), en, fill=(90, 90, 90), font=small)
+        d.rectangle([x + 2, y + 2, x + cell - 2, y + cell + 46], outline=(220, 220, 220))
+    sheet.save(os.path.join(out_dir, "preview_layers_v2.png"))
+
+
+if __name__ == "__main__":
+    main()

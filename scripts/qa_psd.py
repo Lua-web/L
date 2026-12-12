@@ -1,0 +1,105 @@
+"""Step 6: re-open the saved PSD and run the checklist from the prompt.
+
+usage: python3 qa_psd.py PSD CUTOUT OUT_DIR
+"""
+import json
+import os
+import sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from psd_tools import PSDImage
+
+sys.path.insert(0, os.path.dirname(__file__))
+from parts_masks import LAYERS  # noqa: E402
+
+
+def comp_layers(psd, hide=()):
+    W, H = psd.width, psd.height
+    out = np.zeros((H, W, 4), np.float32)
+    leaves = [l for l in psd.descendants() if l.kind == "pixel"]   # bottom -> top
+    for l in leaves:
+        if not l.visible or l.name in hide or not all(p.visible for p in parents(l)):
+            continue
+        x0, y0, x1, y1 = l.bbox
+        rgba = np.asarray(l.topil().convert("RGBA"), np.float32) / 255.0
+        dst = out[y0:y1, x0:x1]
+        a = rgba[..., 3:4]
+        oa = a + dst[..., 3:4] * (1 - a)
+        dst[..., :3] = (rgba[..., :3] * a + dst[..., :3] * dst[..., 3:4] * (1 - a)) / np.maximum(oa, 1e-6)
+        dst[..., 3:4] = oa
+    return out
+
+
+def parents(l):
+    p = l.parent
+    while p is not None and hasattr(p, "kind") and p.kind == "group":
+        yield p
+        p = p.parent
+
+
+def main():
+    psd_path, cut_path, out_dir = sys.argv[1:4]
+    psd = PSDImage.open(psd_path)
+    cut = np.asarray(Image.open(cut_path), np.float32) / 255.0
+    res = {"file": os.path.basename(psd_path), "size_MB": round(os.path.getsize(psd_path) / 1e6, 1),
+           "canvas": [psd.width, psd.height], "mode": str(psd.color_mode), "depth": psd.depth}
+
+    # 7. names / order / groups
+    leaves = [l for l in psd.descendants() if l.kind == "pixel"][::-1]   # top -> bottom
+    names = [l.name for l in leaves]
+    expected = [ko for k, ko, en, g in LAYERS if k not in ("arm_none",)] + ["원본_업스케일 (참고)"]
+    res["layer_count"] = len(leaves)
+    res["groups"] = [g.name for g in psd.descendants() if g.kind == "group"][::-1]
+    res["order_matches_prompt"] = names == expected
+    res["hidden_layers"] = [l.name for l in leaves if not l.visible]
+
+    # 1. composite of the saved file vs cutout
+    comp = comp_layers(psd)
+    A = cut[..., 3]
+    m = A > 0.5
+    e_rgb = np.abs(comp[..., :3] - cut[..., :3]).max(2)
+    e_a = np.abs(comp[..., 3] - A)
+    res["composite_rgb_max_err_255"] = round(float(e_rgb[m].max() * 255), 3)
+    res["composite_alpha_max_err_255"] = round(float(e_a.max() * 255), 3)
+    res["pass_composite"] = res["composite_rgb_max_err_255"] <= 2 and res["composite_alpha_max_err_255"] <= 2
+
+    # 6. halo: edge pixels whose colour is still the background lavender
+    B = np.array([199, 202, 238]) / 255.0
+    edge = (A > 0.05) & (A < 0.95)
+    near_bg = np.linalg.norm(cut[..., :3] - B, axis=2) < 0.03
+    res["edge_pixels"] = int(edge.sum())
+    res["edge_still_bg_coloured_pct"] = round(float((edge & near_bg).sum() / max(edge.sum(), 1) * 100), 2)
+
+    # 4/5. underpaint checks (renders)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 30)
+    eye = {"쌍꺼풀_L", "윗속눈썹_L", "아랫속눈썹_L", "하이라이트_L", "눈동자_L", "흰자_L",
+           "쌍꺼풀_R", "윗속눈썹_R", "아랫속눈썹_R", "하이라이트_R", "눈동자_R", "흰자_R", "눈썹_L", "눈썹_R"}
+    lids = {"쌍꺼풀_L", "윗속눈썹_L", "아랫속눈썹_L", "쌍꺼풀_R", "윗속눈썹_R", "아랫속눈썹_R"}
+    front = {"아호게", "앞머리_중앙", "앞머리_좌", "앞머리_우", "옆머리_L", "옆머리_R", "머리장식_달핀",
+             "머리장식_리본매듭", "머리장식_리본꼬리", "귀걸이_L", "귀걸이_R"}
+    views = [("PSD 합성", comp_layers(psd)), ("앞머리·옆머리 숨김", comp_layers(psd, front)),
+             ("눈 파츠 전부 숨김 → 피부 밑칠", comp_layers(psd, eye | front)),
+             ("속눈썹만 숨김 → 흰자/눈동자 완성형", comp_layers(psd, lids | front))]
+    x0, y0, x1, y1 = 1250, 760, 1990, 1480   # head crop in canvas coords
+    tiles = []
+    for t, im in views:
+        c = im[y0:y1, x0:x1]
+        bg = np.full(c.shape[:2] + (3,), 0.85, np.float32)
+        rgb = c[..., :3] * c[..., 3:4] + bg * (1 - c[..., 3:4])
+        tile = Image.fromarray((rgb * 255).astype(np.uint8))
+        canvas = Image.new("RGB", (tile.width, tile.height + 50), "white")
+        canvas.paste(tile, (0, 50))
+        ImageDraw.Draw(canvas).text((8, 8), t, fill=(0, 0, 0), font=font)
+        tiles.append(canvas)
+    sheet = Image.new("RGB", (sum(t.width for t in tiles) + 10 * (len(tiles) - 1), tiles[0].height), "white")
+    x = 0
+    for t in tiles:
+        sheet.paste(t, (x, 0))
+        x += t.width + 10
+    sheet.save(os.path.join(out_dir, "preview_face_check_v2.png"))
+    json.dump(res, open(os.path.join(out_dir, "qa_psd_readback.json"), "w"), ensure_ascii=False, indent=1)
+    print(json.dumps(res, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()
