@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from psd_tools import PSDImage
 
 sys.path.insert(0, os.path.dirname(__file__))
-from parts_masks import LAYERS  # noqa: E402
+from parts_masks import LAYERS, HAIR_KEYS  # noqa: E402
 
 
 def comp_layers(psd, hide=()):
@@ -75,8 +75,8 @@ def main():
     eye = {"쌍꺼풀_L", "윗속눈썹_L", "아랫속눈썹_L", "하이라이트_L", "눈동자_L", "흰자_L",
            "쌍꺼풀_R", "윗속눈썹_R", "아랫속눈썹_R", "하이라이트_R", "눈동자_R", "흰자_R", "눈썹_L", "눈썹_R"}
     lids = {"쌍꺼풀_L", "윗속눈썹_L", "아랫속눈썹_L", "쌍꺼풀_R", "윗속눈썹_R", "아랫속눈썹_R"}
-    front = {"아호게", "앞머리_중앙", "앞머리_좌", "앞머리_우", "옆머리_L", "옆머리_R", "머리장식_달핀",
-             "머리장식_리본매듭", "머리장식_리본꼬리", "귀걸이_L", "귀걸이_R"}
+    front = {ko for k, ko, *_ in LAYERS if k == "ahoge" or k.startswith(("bangs_", "side_"))} | {
+        "머리장식_달핀", "머리장식_리본매듭", "머리장식_리본꼬리", "귀걸이_L", "귀걸이_R"}
     views = [("PSD 합성", comp_layers(psd)), ("앞머리·옆머리 숨김", comp_layers(psd, front)),
              ("눈 파츠 전부 숨김 → 피부 밑칠", comp_layers(psd, eye | front)),
              ("속눈썹만 숨김 → 흰자/눈동자 완성형", comp_layers(psd, lids | front))]
@@ -96,7 +96,34 @@ def main():
     for t in tiles:
         sheet.paste(t, (x, 0))
         x += t.width + 10
-    sheet.save(os.path.join(out_dir, "preview_face_check_v2.png"))
+    tag = os.path.splitext(os.path.basename(psd_path))[0].split("_")[-1]
+    sheet.save(os.path.join(out_dir, f"preview_face_check_{tag}.png"))
+
+    # hair check: garments hidden (hair seen through the sheer sleeves is in the hair
+    # layers), and the hair layers alone
+    hair = {ko for k, ko, *_ in LAYERS if k in HAIR_KEYS}
+    cloth = {ko for k, ko, *_ in LAYERS if k.startswith(("sleeve_", "band_", "cuff_", "ribbontail", "hairbow",
+                                                          "moonpin", "skirt_", "frill_", "top", "waistbow",
+                                                          "neckbow", "choker", "earring_"))}
+    allk = {ko for k, ko, *_ in LAYERS} | {"원본_업스케일 (참고)"}
+    hv = [("PSD 합성", comp), ("의상·장식 숨김 (소매 뒤 머리 포함)", comp_layers(psd, cloth)),
+          ("머리카락 레이어만", comp_layers(psd, allk - hair))]
+    tiles = []
+    for t, im in hv:
+        c = im[240:240 + 3300]
+        bg = np.full(c.shape[:2] + (3,), 0.85, np.float32)
+        rgb = c[..., :3] * c[..., 3:4] + bg * (1 - c[..., 3:4])
+        tile = Image.fromarray((rgb * 255).astype(np.uint8)).resize((c.shape[1] // 4, c.shape[0] // 4), Image.LANCZOS)
+        canvas = Image.new("RGB", (tile.width, tile.height + 50), "white")
+        canvas.paste(tile, (0, 50))
+        ImageDraw.Draw(canvas).text((8, 8), t, fill=(0, 0, 0), font=font)
+        tiles.append(canvas)
+    sheet = Image.new("RGB", (sum(t.width for t in tiles) + 10 * (len(tiles) - 1), tiles[0].height), "white")
+    x = 0
+    for t in tiles:
+        sheet.paste(t, (x, 0))
+        x += t.width + 10
+    sheet.save(os.path.join(out_dir, f"preview_hair_check_{tag}.png"))
     json.dump(res, open(os.path.join(out_dir, "qa_psd_readback.json"), "w"), ensure_ascii=False, indent=1)
     print(json.dumps(res, ensure_ascii=False, indent=1))
 
