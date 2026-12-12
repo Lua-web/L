@@ -243,6 +243,8 @@ FRONT_PIVOT = (1475, 235)       # parting on the crown: bangs strands fan out fr
 # sector cuts (degrees, image y down, 90 = straight down), left (char R) -> right (char L)
 FRONT_CUTS = [("bangs_R3", 131.0), ("bangs_R2", 117.0), ("bangs_R1", 100.0), ("bangs_C", 80.0),
               ("bangs_L1", 64.0), ("bangs_L2", 45.0), ("bangs_L3", -90.0)]
+GROUP_BAND = 30                 # px each side of a hair-group border that may move onto a line
+FLAT_ELEV = 0.5                 # elevation below this = no drawn line (staircase smoothing)
 SIDE_CUT_Y = 1800               # side locks: upper (cheek / chest) / lower (curls)
 BACK_CUT_Y = 2150               # back wings: upper / lower
 HEAD_POLY = [(1000, 150), (1900, 150), (1980, 450), (1990, 950), (1880, 1200), (1450, 1280), (1050, 1200),
@@ -316,6 +318,51 @@ def split_group(gmask, zones, elev):
     full = np.zeros((H, W), np.int32)
     full[y0:y1, x0:x1] = out
     return full
+
+
+def refine_boundaries(part, mask, elev, band=GROUP_BAND):
+    """Move the borders between the labels of `part` (inside `mask`) onto the drawn lines nearby:
+    marker watershed seeded with each label's pixels farther than `band` px from the others."""
+    from skimage.segmentation import watershed
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return part
+    y0, y1 = max(ys.min() - 2, 0), min(ys.max() + 3, H)
+    x0, x1 = max(xs.min() - 2, 0), min(xs.max() + 3, W)
+    sub, m = part[y0:y1, x0:x1], mask[y0:y1, x0:x1]
+    markers = np.zeros(sub.shape, np.int32)
+    vals = [v for v in np.unique(sub[m]) if v != 0]
+    for v in vals:
+        other = (m & (sub != v) & (sub != 0)).astype(np.uint8)
+        far = cv2.distanceTransform(1 - other, cv2.DIST_L2, 5) > band
+        markers[m & (sub == v) & far] = v
+    out = watershed(elev[y0:y1, x0:x1], markers, mask=m)
+    out[m & (out == 0)] = sub[m & (out == 0)]
+    full = part.copy()
+    full[y0:y1, x0:x1][m] = out[m]
+    return full
+
+
+def smooth_flat(part, mask, elev, flat=FLAT_ELEV, sigma=10):
+    """On flat (line-free) stretches the watershed border follows its flooding order and comes out
+    as a staircase: there, take the majority label of the neighbourhood instead."""
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return part
+    y0, y1 = max(ys.min() - 2, 0), min(ys.max() + 3, H)
+    x0, x1 = max(xs.min() - 2, 0), min(xs.max() + 3, W)
+    sub, m = part[y0:y1, x0:x1], mask[y0:y1, x0:x1]
+    vals = [v for v in np.unique(sub[m]) if v != 0]
+    if len(vals) < 2:
+        return part
+    score = np.stack([cv2.GaussianBlur((m & (sub == v)).astype(np.float32), (0, 0), sigma) for v in vals])
+    maj = np.asarray(vals)[score.argmax(0)]
+    edge = cv2.morphologyEx(sub.astype(np.uint8), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+    zone = cv2.dilate((edge & m).astype(np.uint8), np.ones((2 * sigma + 1,) * 2, np.uint8)) > 0
+    sel = m & zone & (elev[y0:y1, x0:x1] < flat)
+    out = part.copy()
+    out[y0:y1, x0:x1][sel] = maj[sel]
+    return out
 
 
 def tidy_parts(part, gmask, min_area=400):
@@ -549,10 +596,11 @@ def main():
         fringe = clean(fringe, close=3)
         line_set = [BIDX[k + "_" + s] for k in ("lashup", "lashlow", "crease", "white", "brow")] + hair_set
         label[fringe] = nearest_label(label, fringe, line_set)[fringe]
-    # remaining bluish (hair-coloured) pixels on the upper face -> nearest hair
-    blu = (label == BIDX["face"]) & (yy < 1000) & (R - B < 0.0) & (lum < 0.93)
+    # remaining bluish (hair-coloured) pixels anywhere on the face (skin is R > B) -> nearest
+    # hair, the back hair included: dark hair behind the ear / jaw is not face
+    blu = (label == BIDX["face"]) & (R - B < 0.0) & (lum < 0.93)
     blu = clean(blu, close=3)
-    label[blu] = nearest_label(label, blu, hair_set)[blu]
+    label[blu] = nearest_label(label, blu, hair_set + [BIDX["back_up"]])[blu]
 
     # ---- hair: coarse masses -> strand parts; plus the hair seen through sheer
     # garments (kept in the garment layer, recorded as "behind" for the hair layer)
@@ -575,10 +623,21 @@ def main():
         if k not in HAIR_GROUP:
             final[label == BIDX[k]] = IDX[k]
     behind = np.zeros((H, W), np.uint8)
+    # the borders between hair groups (front / side_L / side_R / back) come from polygons and
+    # SAM masks: move them onto the drawn strand lines nearby as well
+    gnum = {g: i + 1 for i, g in enumerate(HAIR_PARTS)}
+    gmap = np.zeros((H, W), np.int32)
+    for k, g in HAIR_GROUP.items():
+        gmap[label == BIDX[k]] = gnum[g]
+    hair_any = gmap > 0
+    gmap = refine_boundaries(gmap, hair_any, elev)
+    gmap = smooth_flat(gmap, hair_any, elev)
+    gmap = tidy_parts(gmap, hair_any)
     for grp, parts in HAIR_PARTS.items():
-        gvis = np.isin(label, [BIDX[k] for k, g in HAIR_GROUP.items() if g == grp])
+        gvis = gmap == gnum[grp]
         gall = gvis | (behind_hair if grp == "back" else np.zeros_like(gvis))
         part = split_group(gall, hair_zones(grp), elev)
+        part = smooth_flat(part, gall, elev)
         part = tidy_parts(part, gall)
         for j, (k, *_) in enumerate(parts):
             final[gvis & (part == j + 1)] = IDX[k]

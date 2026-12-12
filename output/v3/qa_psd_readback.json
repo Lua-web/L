@@ -34,6 +34,9 @@
  "composite_rgb_max_err_255": 0.0,
  "composite_alpha_max_err_255": 0.0,
  "pass_composite": true,
+ "merged_image_rgb_max_err_255": 1.0,
+ "merged_image_alpha_max_err_255": 0.0,
+ "pass_merged_image": true,
  "edge_pixels": 55905,
  "edge_still_bg_coloured_pct": 0.6
 }

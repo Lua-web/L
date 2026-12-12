@@ -62,6 +62,11 @@ def main():
     res["composite_rgb_max_err_255"] = round(float(e_rgb[m].max() * 255), 3)
     res["composite_alpha_max_err_255"] = round(float(e_a.max() * 255), 3)
     res["pass_composite"] = res["composite_rgb_max_err_255"] <= 2 and res["composite_alpha_max_err_255"] <= 2
+    # merged image stored in the file (shown by viewers that do not composite layers)
+    merged = np.asarray(psd.topil().convert("RGBA"), np.float32) / 255.0
+    res["merged_image_rgb_max_err_255"] = round(float(np.abs(merged[..., :3] - cut[..., :3]).max(2)[m].max() * 255), 3)
+    res["merged_image_alpha_max_err_255"] = round(float(np.abs(merged[..., 3] - A).max() * 255), 3)
+    res["pass_merged_image"] = res["merged_image_rgb_max_err_255"] <= 2 and res["merged_image_alpha_max_err_255"] <= 2
 
     # 6. halo: edge pixels whose colour is still the background lavender
     B = np.array([199, 202, 238]) / 255.0

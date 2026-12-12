@@ -368,12 +368,13 @@ def main():
         name(lyr, ko, en)
         if k in hidden:
             lyr.visible = False
-    # merged preview = composite on transparent canvas
-    full = np.zeros((CH, CW, 4), np.float32)
-    full[PAD_TOP:, PAD_SIDE:PAD_SIDE + W] = comp
-    u8 = (np.clip(full, 0, 1) * 255 + 0.5).astype(np.uint8)
+    # merged image (what viewers without layer support show): psd-tools re-renders it from the
+    # layers on save. It must stay transparent: PSDImage.new() sets a black background colour,
+    # which flattens the preview onto opaque black, and the first extra channel only counts as
+    # the composite's transparency when the layer count is stored negative (Photoshop's flag).
+    psd.background_color = None
+    psd._merged_alpha = True
     psd._record.image_data.compression = Compression.RLE
-    psd._record.image_data.set_data([u8[..., c].tobytes() for c in range(4)], psd._record.header)
     psd_path = os.path.join(out_dir, f"Amane_Lua_Live2D_parts_{tag}.psd")
     psd.save(psd_path)
     print("saved", psd_path, os.path.getsize(psd_path) / 1e6, "MB")
