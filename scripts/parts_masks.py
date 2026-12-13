@@ -577,6 +577,11 @@ def main():
     low_R, low_L = clean(g("leg_low_R"), close=9), clean(g("leg_low_L"), close=9)
     sam_legs = clean(g("leg_R") | g("leg_L"), close=9) | low_R | low_L
     legs = (sam_legs | (legz & skin)) & legz
+    # the train's gold hem lines and sparkles pass the skin test too (R - B large): below the bust frame
+    # gold (G well above B, B low) is not leg
+    gold = (G - B > 0.12) & (B < 0.80)
+    gold[:LOWER_Y] = False
+    legs &= ~gold
     # in the drawn lower body the train's white-pink trim lines next to the legs are skin-coloured too:
     # skin pieces there that do not join a SAM leg are not leg (they went to the thigh/calf layers as
     # islands on the train's hem and inner layer's trim). The bust frame keeps its labels.

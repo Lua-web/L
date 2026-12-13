@@ -197,6 +197,7 @@ TIERS = (
 GOLD = np.array((222, 188, 116), np.float32)
 GOLD_HI = np.array((250, 230, 160), np.float32)
 GOLD_DK = np.array((170, 132, 76), np.float32)
+GOLD_LINE = np.array((230, 200, 134), np.float32)     # the hem lines: a lighter, champagne gold
 WHITE = np.array((250, 248, 255), np.float32)
 P_TRAIN = ("masterpiece, best quality, layered sheer skirt, long train, handkerchief hem, pointed hem, cascading "
            "ruffles, translucent chiffon, white and lavender, periwinkle, gold trim, sparkles, starry, flowing "
@@ -352,8 +353,8 @@ def train_clean(t, cur, legs, union):
     w[:YT + 10] = 1
     w[Y_END:] = 1
     out = t.astype(np.float32) * w[..., None] + base * (1 - w[..., None])
-    x0, y0, x1, y1 = FEET_OFF                               # the feet stay as they are (9e-9f redraw them)
-    out[y0:y1, x0:x1] = t[y0:y1, x0:x1]
+    x0, y0, x1, y1 = FEET_OFF                               # the feet stay as in step 8 (9e-9f redraw them)
+    out[y0:y1, x0:x1] = cur[y0:y1, x0:x1]
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -451,8 +452,8 @@ def train_details(img, geoms, legs):
         x1 = int(np.ceil(max(g["xt"][0], g["xt"][-1]))) - 1
         xs = np.arange(x0, x1 + 0.01, 0.25)
         hy = g["hem_f"](xs)
-        paint(im, aa_line(np.stack([xs, hy - 2.0], 1), 1.2), WHITE, vis * 0.55)
-        paint(im, aa_line(np.stack([xs, hy - 0.6], 1), 1.4), GOLD, vis * 0.95)
+        paint(im, aa_line(np.stack([xs, hy - 1.9], 1), 1.2), WHITE, vis * 0.55)
+        paint(im, aa_line(np.stack([xs, hy - 0.6], 1), 1.15), GOLD_LINE, vis * 0.95)
         for e, xe in (("a", g["xa"]), ("b", g["xb"])):
             if e in g["edges"]:
                 ycor = int(g["yt"][0] if e == "a" else g["yt"][-1])
@@ -477,11 +478,12 @@ TINT = np.array((18, 12, 10), np.float32)      # pale white-lavender: the direct
 LIFT = 24.0                                     # minimum distance from the background (levels, RGB norm)
 
 
-def train_lift(img, legs, union):
+def train_lift(img, legs, union, cur):
     """9g: the cut-out's background flood grows through pixels within 0.07 of the background, so the
     train's faintest sheer parts would be cut away. Inside the tiers (legs out), pixels closer than LIFT
     to the background move away from it along the pale white-lavender axis only (their hue difference is
-    kept). Outside the tiers, off the legs' own outline, rows YT+10..Y_END become background."""
+    kept; the lift fades in over the source's last rows). Outside the tiers, off the legs' own outline,
+    rows YT+10..Y_END become background, and above them the rows that were background in step 8."""
     f = img.astype(np.float32)
     delta = f - T
     inside = (cv2.erode((union > 0.99).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~legs
@@ -496,10 +498,12 @@ def train_lift(img, legs, union):
     sigma = np.clip(1 + a / 6.0, -1, 1)
     lifted = T + r + (a + m * sigma)[..., None] * u
     w = cv2.GaussianBlur(inside.astype(np.float32), (0, 0), 1.0) * inside
+    w *= np.clip((np.arange(H) - (YT - 10)) / 50.0, 0, 1)[:, None]     # fades in below the source's rows
     out = f * (1 - w[..., None]) + lifted * w[..., None]
     ring = cv2.dilate(legs.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
     outside = (union == 0) & ~ring
-    outside[:YT + 10] = False
+    outside[:YT - 10] = False
+    outside[YT - 10:YT + 10] &= np.abs(cur[YT - 10:YT + 10].astype(np.float32) - T).max(2) < 8   # source rows: bg only
     outside[Y_END:] = False
     x0, y0, x1, y1 = FEET_OFF
     outside[y0:y1, x0:x1] = False
@@ -724,7 +728,7 @@ def finish(sd, cur, t, save=lambda n, a: None):
     geoms, union = train_tiers()
     t = train_clean(t, cur, legs, union)                     # 9c
     legs_g = grow_legs(legs, cur, 1262, 2040)
-    t = leg_edges(t, cur, legs_g, support=union > 0.5)
+    t = leg_edges(t, cur, legs_g, support=union > 0.5, y1=Y_FRILL[0] + 2)
     save("9c_train_clean.png", t)
     t = train_details(t, geoms, legs_g)                      # 9d
     save("9d_train_details.png", t)
@@ -732,7 +736,7 @@ def finish(sd, cur, t, save=lambda n, a: None):
     save("9e_shoes_guide.png", sg)
     out = shoes_pass(sd, sg, region, sil, base)              # 9f
     save("9f_shoes.png", out)
-    return train_lift(out, legs_g | (sil > 0), union)        # 9g
+    return train_lift(out, legs_g | (sil > 0), union, cur)   # 9g
 
 
 def main():
