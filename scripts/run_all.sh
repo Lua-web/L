@@ -10,7 +10,7 @@
 # source/05 (the lower body drawn onto source/01) is made by scripts/extend_lower_body.py (step 0).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SRC=source/05_extended_lower_body_960x2280.png
+SRC=source/05_extended_lower_body_960x2640.png
 BUST=output/v3
 TAG=${TAG:-v4}
 OUT=${OUT:-output/$TAG}
@@ -18,8 +18,8 @@ WORK=${WORK:-work}            # intermediate SAM masks / label map (gitignored)
 mkdir -p "$OUT" "$WORK/masks" "$WORK/parts"
 UPB=$BUST/Amane_Lua_upscale_3x_2880x3840.png
 CUTB=$BUST/Amane_Lua_cutout_3120x4080.png
-UP=$OUT/Amane_Lua_upscale_3x_2880x6840.png
-CUT=$OUT/Amane_Lua_cutout_3120x7080.png
+UP=$OUT/Amane_Lua_upscale_3x_2880x7920.png
+CUT=$OUT/Amane_Lua_cutout_3120x8160.png
 
 # step 1: upscale (two tile grids blended, no tile seams), bust rows kept
 python3 scripts/upscale_cugan.py models/cugan-pro-cons-3x.onnx 3 "$SRC" "$WORK/upscale_full.png" --blend-shift

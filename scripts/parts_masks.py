@@ -7,8 +7,8 @@ Every pixel with alpha > 0 gets exactly one layer: the top-most layer (in PSD
 order) whose mask contains it. Pixels no mask claims fall back to zone rules
 (skin colour -> nearby skin part, inside garment outlines -> that garment,
 anything else -> back hair, split by zones).
-Coordinates are in the 2880x6840 upscaled full-body frame (the bust frame of v3, 2880x3840,
-is its top; the lower body below row 3700 was added from source/05_extended_lower_body_960x2280.png).
+Coordinates are in the 2880x7920 upscaled full-body frame (the bust frame of v3, 2880x3840,
+is its top; the lower body below row 3700 was added from source/05_extended_lower_body_960x2640.png).
 """
 import json
 import os
@@ -130,9 +130,10 @@ LAYERS = _final_layers()            # what the PSD contains
 IDX = {k: i + 1 for i, (k, *_) in enumerate(LAYERS)}
 HAIR_KEYS = {k for parts in HAIR_PARTS.values() for k, *_ in parts} | {"ahoge"}
 
-H, W = 6840, 2880
+H, W = 7920, 2880
 CX = 1450  # body centre line (x) in the upscaled frame
-KNEE_Y = 4600   # thigh / calf cut (narrowest point of both legs between thigh and calf)
+KNEE_Y = 5100   # thigh / calf cut (narrowest point of both legs between thigh and calf)
+FOOT_Y = 6740   # the feet (ankle frill, bow, crossed ribbons, shoe) start here
 LOWER_Y = 3760  # below this row there is no hair: leftovers go to the lower-body parts
 
 # ---------------------------------------------------------------- polygons
@@ -191,11 +192,15 @@ POLY = {
                   (1140, 1050)],
     "neck_zone": [(1300, 1130), (1700, 1130), (1720, 1460), (1280, 1460)],
     "body_zone": [(840, 1420), (2080, 1420), (2080, 1900), (840, 1900)],
-    "leg_zone": [(870, 3300), (2000, 3300), (2000, 6150), (870, 6150)],
-    # the long layered sheer train hanging behind and beside the legs (step 9 of extend_lower_body.py:
-    # rows >= 1262 of the 960 px frame, x 60-900, its outer tips down to row ~2100); the feet left out
-    "train_zone": [(150, 3700), (2730, 3700), (2730, 6330), (1900, 6330), (1900, 5990), (980, 5990),
-                   (980, 6330), (150, 6330)],
+    # the legs down to the shoes (skin shows between the crossed ribbons over the instep)
+    "leg_zone": [(870, 3300), (2000, 3300), (2000, 7440), (870, 7440)],
+    # the long sheer train cascading behind and beside the legs (step 9 of extend_lower_body.py: rows
+    # >= 1262 of the 960 px frame, the whole width, its outer tips down to row ~2420); the feet left out
+    "train_zone": [(0, 3700), (2880, 3700), (2880, 7400), (1950, 7400), (1950, FOOT_Y), (960, FOOT_Y),
+                   (960, 7400), (0, 7400)],
+    # one foot each: the ankle frill, the bow beside it, the crossed ribbons and the platform shoe
+    "foot_R": [(950, FOOT_Y), (1446, FOOT_Y), (1446, 7740), (950, 7740)],
+    "foot_L": [(1446, FOOT_Y), (1960, FOOT_Y), (1960, 7740), (1446, 7740)],
 }
 
 
@@ -414,6 +419,30 @@ LAYERS_SMALL = ("brow_L", "brow_R", "crease_L", "lashup_L", "lashlow_L", "hilite
                 "earring_L", "earring_R", "moonpin")
 
 
+def leg_split(legs, x0=1300, x1=1600, start=1445, y0=3840):
+    """Per-row column between the two legs (rows >= y0): the middle of the non-leg run in x0..x1 nearest
+    to the previous row's split (the legs stand apart, a gap of background or train lining between them),
+    median-smoothed over 41 rows. Rows above y0 get `start`."""
+    split = np.full(legs.shape[0], float(start))
+    prev = float(start)
+    for y in range(y0, legs.shape[0]):
+        gap = np.concatenate(([False], ~legs[y, x0:x1], [False])).astype(np.int8)
+        d = np.diff(gap)
+        a, b = np.nonzero(d == 1)[0], np.nonzero(d == -1)[0]          # runs [a, b) of non-leg
+        if len(a):
+            c = (a + b - 1) / 2 + x0
+            i = np.argmin(np.abs(c - prev))
+            if abs(c[i] - prev) < 60:
+                prev = c[i]
+        split[y] = prev
+    k = 20
+    pad = np.pad(split, k, mode="edge")
+    win = np.lib.stride_tricks.sliding_window_view(pad, 2 * k + 1)
+    out = np.median(win, axis=1)
+    out[:y0] = start
+    return out
+
+
 def nearest_label(label, where, allowed):
     """For pixels in `where`, the nearest label among `allowed` (by distance transform)."""
     best = np.zeros_like(label)
@@ -568,14 +597,9 @@ def main():
 
     yy = np.arange(H)[:, None]
     xx = np.arange(W)[None, :]
-    for s in ("R", "L"):
-        sock = clean(g("sock_" + s), close=5)
-        M["shoe_" + s] = clean(g("shoe_" + s), close=9, fill=True) & ~sock
-        M["sock_" + s] = sock
     M["garter"] = clean(g("garter"), close=7)
     legz = poly_mask("leg_zone")
-    low_R, low_L = clean(g("leg_low_R"), close=9), clean(g("leg_low_L"), close=9)
-    sam_legs = clean(g("leg_R") | g("leg_L"), close=9) | low_R | low_L
+    sam_legs = clean(g("leg_R") | g("leg_L") | g("leg_low_R") | g("leg_low_L"), close=9)
     legs = (sam_legs | (legz & skin)) & legz
     # the train's gold hem lines and sparkles pass the skin test too (R - B large): below the bust frame
     # gold (G well above B, B low) is not leg
@@ -590,9 +614,31 @@ def main():
     loose[np.unique(cc[sam_legs & legs])] = False
     loose[0] = False
     loose &= st[:, cv2.CC_STAT_TOP] >= LOWER_Y
+    # the skin between the crossed ribbons over the instep is calf, though no SAM leg reaches it
+    loose &= st[:, cv2.CC_STAT_TOP] < FOOT_Y
+    # ... but small pink pieces on the feet are highlights of the shoe's star bow, not skin
+    loose |= (st[:, cv2.CC_STAT_TOP] >= FOOT_Y) & (st[:, cv2.CC_STAT_AREA] < 2000)
+    loose[0] = False
     legs &= ~loose[cc]
-    # bust frame: split at x 1455 (the thighs touch); below it the gap between the legs
-    side_R = np.where(yy < 3840, xx < 1455, (xx < 1432) | low_R) & ~low_L
+    # the legs' own dark outline: SAM and the skin test stop inside it where a leg faces the train or the
+    # gap between the legs, which would leave the outline on the train layer -> grow the legs up to 8 px
+    # through line-coloured pixels (dark maroon: R well above G; the train's lining is lavender, its
+    # piping gold). Lower body above the feet only (the instep skin's edges are the ribbons' lines).
+    line = (R - G > 0.12) & (lum < 0.62) & ~gold
+    line[:LOWER_Y] = False
+    line[FOOT_Y:] = False
+    k3 = np.ones((3, 3), np.uint8)
+    for _ in range(8):
+        legs = (cv2.dilate(legs.astype(np.uint8), k3) > 0) & (legs | line)
+    # the feet: the ankle frill from SAM; the bow beside it, the crossed ribbons and the platform shoe are
+    # everything else on the foot that is not skin
+    for s in ("R", "L"):
+        sock = clean(g("sock_" + s), close=5)
+        M["sock_" + s] = sock
+        M["shoe_" + s] = poly_mask("foot_" + s) & ~sock & ~legs
+    # under the skirt: split at x 1455; from the skirt's hem down the middle of the gap between the legs,
+    # row by row (SAM's knee-to-ankle masks each take in parts of both legs, so they do not split them)
+    side_R = np.where(yy < 3400, xx < 1455, xx < leg_split(legs, y0=3400)[:, None])
     M["leg_R"] = legs & side_R & (yy < KNEE_Y)
     M["leg_L"] = legs & ~side_R & (yy < KNEE_Y)
     M["calf_R"] = legs & side_R & (yy >= KNEE_Y)

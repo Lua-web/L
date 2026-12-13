@@ -30,18 +30,30 @@ def isnet_mask(rgb: np.ndarray, model: str) -> np.ndarray:
 
 def isnet_mask_tall(rgb: np.ndarray, model: str, fade=(3700, 3760)) -> np.ndarray:
     """A full-body frame is much taller than the 3:4 bust frame the hand-tuned rules were made
-    on. ISNet sees a whole image at 1024 px, so run it on two 3:4 windows (top = the bust frame,
-    bottom = the lower body) at the bust frame's scale and cross-fade them over `fade` rows."""
+    on. ISNet sees a whole image at 1024 px, so run it on 3:4 windows at the bust frame's scale:
+    the top one is the bust frame, the next starts just above `fade` (or is the bottom one), and
+    if the frame is taller still, a last one ends at the bottom. Neighbouring windows are
+    cross-faded over `fade` rows, then over 60 rows in the middle of their overlap."""
     H, W, _ = rgb.shape
     win = int(round(W * 4 / 3))
     if H <= win:
         return isnet_mask(rgb, model)
-    assert H - win <= fade[0] and fade[1] <= win, "frame too tall for two windows"
-    m = np.zeros((H, W), np.float32)
-    m[:win] = isnet_mask(rgb[:win], model)
-    bot = isnet_mask(rgb[H - win:], model)
-    t = np.clip((np.arange(H) - fade[0] + 0.5) / (fade[1] - fade[0]), 0, 1)[:, None]
-    m[H - win:] = m[H - win:] * (1 - t[H - win:]) + bot * t[H - win:]
+    starts = [0, min(fade[0] - 60, H - win)]
+    if starts[-1] + win < H:
+        starts.append(H - win)
+    assert starts[1] <= fade[0] and fade[1] <= win, "fade rows outside the first two windows"
+    m = isnet_mask(rgb[:win], model)
+    m = np.concatenate([m, np.zeros((H - win, W), np.float32)])
+    for j in range(1, len(starts)):
+        s0 = starts[j]
+        if j == 1:
+            f0, f1 = fade
+        else:
+            mid = (s0 + starts[j - 1] + win) // 2
+            f0, f1 = mid - 30, mid + 30
+        win_m = isnet_mask(rgb[s0:s0 + win], model)
+        t = np.clip((np.arange(s0, s0 + win) - f0 + 0.5) / (f1 - f0), 0, 1)[:, None]
+        m[s0:s0 + win] = m[s0:s0 + win] * (1 - t) + win_m * t
     return m
 
 

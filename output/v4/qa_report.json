@@ -2,13 +2,13 @@
  "qa": {
   "rgb_max_err_255": 3.039836883544922e-05,
   "rgb_p999_err_255": 1.519918441772461e-05,
-  "rgb_mean_err_255": 9.365732722699249e-08,
+  "rgb_mean_err_255": 7.58880247531124e-08,
   "alpha_max_err_255": 0.0,
   "alpha_p999_err_255": 0.0,
   "unassigned_px": 0,
-  "drawn_px_dropped": 324,
-  "outline_centre_px": 151981,
-  "outline_centre_weak_px": 107
+  "drawn_px_dropped": 375,
+  "outline_centre_px": 143174,
+  "outline_centre_weak_px": 91
  },
  "layers": {
   "moonpin": {
@@ -36,48 +36,48 @@
    "underpaint": 0
   },
   "bangs_C": {
-   "visible": 84351,
+   "visible": 84252,
    "underpaint": 275
   },
   "bangs_L1": {
-   "visible": 12932,
-   "underpaint": 28279
+   "visible": 12921,
+   "underpaint": 28278
   },
   "bangs_R1": {
-   "visible": 33080,
-   "underpaint": 43881
+   "visible": 33175,
+   "underpaint": 43784
   },
   "bangs_L2": {
-   "visible": 63832,
+   "visible": 63813,
    "underpaint": 49326
   },
   "bangs_R2": {
-   "visible": 85513,
-   "underpaint": 51683
+   "visible": 85525,
+   "underpaint": 51761
   },
   "bangs_L3": {
-   "visible": 88684,
-   "underpaint": 72059
+   "visible": 88649,
+   "underpaint": 72013
   },
   "bangs_R3": {
-   "visible": 92040,
-   "underpaint": 103262
+   "visible": 92053,
+   "underpaint": 103189
   },
   "side_L_up": {
-   "visible": 91792,
-   "underpaint": 11973
+   "visible": 91755,
+   "underpaint": 12001
   },
   "side_L_low": {
-   "visible": 130090,
-   "underpaint": 7697
+   "visible": 130083,
+   "underpaint": 7710
   },
   "side_R_up": {
    "visible": 101838,
-   "underpaint": 15111
+   "underpaint": 15099
   },
   "side_R_low": {
-   "visible": 115116,
-   "underpaint": 7313
+   "visible": 115398,
+   "underpaint": 7319
   },
   "brow_L": {
    "visible": 971,
@@ -145,7 +145,7 @@
   },
   "face": {
    "visible": 173014,
-   "underpaint": 243899
+   "underpaint": 243894
   },
   "neckbow": {
    "visible": 138531,
@@ -153,7 +153,7 @@
   },
   "choker": {
    "visible": 45653,
-   "underpaint": 13450
+   "underpaint": 13445
   },
   "cuff_L": {
    "visible": 39317,
@@ -165,7 +165,7 @@
   },
   "sleeve_L": {
    "visible": 518346,
-   "underpaint": 137341
+   "underpaint": 137344
   },
   "hand_L": {
    "visible": 62366,
@@ -185,7 +185,7 @@
   },
   "sleeve_R": {
    "visible": 534206,
-   "underpaint": 105204
+   "underpaint": 105477
   },
   "hand_R": {
    "visible": 65217,
@@ -205,7 +205,7 @@
   },
   "top": {
    "visible": 279839,
-   "underpaint": 148579
+   "underpaint": 148601
   },
   "neck": {
    "visible": 13716,
@@ -213,91 +213,91 @@
   },
   "body": {
    "visible": 232785,
-   "underpaint": 475845
+   "underpaint": 475857
   },
   "skirt_front": {
    "visible": 832399,
-   "underpaint": 232379
+   "underpaint": 232663
   },
   "skirt_back": {
-   "visible": 596170,
+   "visible": 595992,
    "underpaint": 567177
   },
   "shoe_L": {
-   "visible": 65712,
+   "visible": 153161,
    "underpaint": 0
   },
   "shoe_R": {
-   "visible": 66133,
+   "visible": 153553,
    "underpaint": 0
   },
   "sock_L": {
-   "visible": 6842,
-   "underpaint": 2150
+   "visible": 33960,
+   "underpaint": 2454
   },
   "sock_R": {
-   "visible": 6701,
-   "underpaint": 2141
+   "visible": 33856,
+   "underpaint": 2656
   },
   "garter": {
-   "visible": 76230,
+   "visible": 76223,
    "underpaint": 2502
   },
   "leg_L": {
-   "visible": 351971,
-   "underpaint": 277023
+   "visible": 520003,
+   "underpaint": 277020
   },
   "leg_R": {
-   "visible": 354313,
-   "underpaint": 295015
+   "visible": 541377,
+   "underpaint": 295251
   },
   "calf_L": {
-   "visible": 257312,
-   "underpaint": 29913
+   "visible": 512471,
+   "underpaint": 115866
   },
   "calf_R": {
-   "visible": 276317,
-   "underpaint": 29803
+   "visible": 512081,
+   "underpaint": 116145
   },
   "skirt_train": {
-   "visible": 3470238,
-   "underpaint": 994679
+   "visible": 4912415,
+   "underpaint": 1264500
   },
   "back_top": {
-   "visible": 123159,
-   "underpaint": 1114470
+   "visible": 123246,
+   "underpaint": 1114370
   },
   "back_L_in_up": {
-   "visible": 204799,
-   "underpaint": 526481
+   "visible": 204823,
+   "underpaint": 526745
   },
   "back_L_in_low": {
-   "visible": 151334,
-   "underpaint": 1045902
+   "visible": 151394,
+   "underpaint": 1045697
   },
   "back_L_out_up": {
-   "visible": 75773,
-   "underpaint": 23768
+   "visible": 75771,
+   "underpaint": 23719
   },
   "back_L_out_low": {
-   "visible": 49693,
-   "underpaint": 3217
+   "visible": 49636,
+   "underpaint": 3271
   },
   "back_R_in_up": {
-   "visible": 271655,
-   "underpaint": 523500
+   "visible": 271572,
+   "underpaint": 523114
   },
   "back_R_in_low": {
-   "visible": 172800,
-   "underpaint": 959160
+   "visible": 172702,
+   "underpaint": 959357
   },
   "back_R_out_up": {
-   "visible": 98736,
-   "underpaint": 34339
+   "visible": 98761,
+   "underpaint": 34336
   },
   "back_R_out_low": {
-   "visible": 88881,
-   "underpaint": 6399
+   "visible": 88731,
+   "underpaint": 6212
   }
  }
 }

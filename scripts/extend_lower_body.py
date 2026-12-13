@@ -1,8 +1,8 @@
 """Lower body for the bust-only source (step 0 of the full-body prompt).
 
 source/01_original_960x1280.jpg ends at the upper thighs. This draws the rest of the figure below it
-at the source's own scale (960 px wide, 2280 rows), following the reference sheets (garter on the
-character's right thigh, white frilled ankle socks, pale pumps with a lavender ribbon crossed over the
+at the source's own scale (960 px wide, 2280 rows; 2640 after step 9), following the reference sheets
+(garter on the character's right thigh, white frilled ankle socks, pale pumps with a lavender ribbon crossed over the
 instep and tied at the ankle and a gold star, long see-through layered train behind the legs). The
 legs stand apart, so every lower-body part (thigh / calf / ankle frill / shoe / train) has its own
 clean outline.
@@ -24,13 +24,14 @@ CPU, DPM++ (Karras) 24 steps, CFG 7:
             the light rim the model left around the shoes set to background
   8 tidy    the see-through gap on the right side of the train tinted like the left outer panel;
             the border of the feet crop, the glow and the pale rim round the ankles flattened to background
-  9 restyle the train and the shoes redrawn after the reference sheets: sheer tiers cascading beside and
-            behind the legs (deep periwinkle at the back, lavender and white chiffon in front) with pointed
-            handkerchief hems, gold hem lines, sparkles and gold chains with star charms; white platform
-            heels with an ankle strap and a big pale lavender bow over white frilled socks
-            (lower_restyle.py, which can also run step 9 alone on a saved 8_tidy.png)
+  9 reference the lower body taken from the full-body reference picture
+            (source/06_ref_full_body_981x2576.png): placed by the transform that lines its bust up with
+            source/01, fitted to the bust's silhouette and to the step-8 thighs at the junction; the
+            frame grows to 2640 rows for its longer legs (lower_from_ref.py, which can also run step 9
+            alone on a saved 8_tidy.png). Steps 1-8 still give the rows that join the bust to it: the
+            curls of the frill, the garter charm and the top of the thighs.
 
-usage: python3 extend_lower_body.py MODEL_DIR SOURCE.jpg OUT.png [WORK_DIR]
+usage: python3 extend_lower_body.py MODEL_DIR SOURCE.jpg OUT.png [WORK_DIR] [REF.png]
 """
 import os
 import sys
@@ -386,8 +387,10 @@ def main():
     save("7_finish.png", f)
     f = tidy(f)                                                          # 8
     save("8_tidy.png", f)
-    from lower_restyle import restyle                                    # 9
-    Image.fromarray(restyle(sd, f, src_u8, save)).save(out_path)
+    from lower_from_ref import compose                                   # 9
+    ref = sys.argv[5] if len(sys.argv) > 5 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                                                             "source", "06_ref_full_body_981x2576.png")
+    Image.fromarray(compose(f, np.asarray(Image.open(ref).convert("RGBA")), save)).save(out_path)
     print("saved", out_path)
 
 

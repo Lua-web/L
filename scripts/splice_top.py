@@ -1,6 +1,6 @@
 """Keep the reviewed bust frame on top of a taller full-body result.
 
-The full-body frame (2880x6840 upscale) starts with the same rows as the bust frame (2880x3840)
+The full-body frame (2880x7920 upscale) starts with the same rows as the bust frame (2880x3840)
 the earlier rounds were reviewed and hand-finished on. Re-running a whole-image step on the taller
 frame shifts a few edge pixels far from the new rows (ISNet sees the whole image; the background
 field and the border-connected background seeds are global), so the bust part is taken over as it
