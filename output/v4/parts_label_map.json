@@ -373,7 +373,7 @@
   "en": "Acc_WaistBow",
   "group": "몸",
   "index": 47,
-  "pixels": 176054
+  "pixels": 174796
  },
  {
   "key": "frill_up",
@@ -408,27 +408,51 @@
   "pixels": 232785
  },
  {
-  "key": "skirt_front",
-  "ko": "의상프릴_하",
-  "en": "Frill_Lower",
+  "key": "skirt_panel",
+  "ko": "의상프릴_하_앞판",
+  "en": "Frill_Lower_Front",
   "group": "스커트",
   "index": 52,
-  "pixels": 832399
+  "pixels": 208978
  },
  {
-  "key": "skirt_back",
-  "ko": "스커트_뒷자락",
-  "en": "Skirt_Back",
+  "key": "skirt_side_L",
+  "ko": "의상프릴_하_옆_L",
+  "en": "Frill_Lower_Side_L",
   "group": "스커트",
   "index": 53,
-  "pixels": 595992
+  "pixels": 210086
+ },
+ {
+  "key": "skirt_side_R",
+  "ko": "의상프릴_하_옆_R",
+  "en": "Frill_Lower_Side_R",
+  "group": "스커트",
+  "index": 54,
+  "pixels": 236005
+ },
+ {
+  "key": "skirt_under_L",
+  "ko": "의상프릴_하_속_L",
+  "en": "Frill_Lower_Under_L",
+  "group": "스커트",
+  "index": 55,
+  "pixels": 177122
+ },
+ {
+  "key": "skirt_under_R",
+  "ko": "의상프릴_하_속_R",
+  "en": "Frill_Lower_Under_R",
+  "group": "스커트",
+  "index": 56,
+  "pixels": 242446
  },
  {
   "key": "shoe_L",
   "ko": "신발_L",
   "en": "Shoe_L",
   "group": "다리",
-  "index": 54,
+  "index": 57,
   "pixels": 153175
  },
  {
@@ -436,7 +460,7 @@
   "ko": "신발_R",
   "en": "Shoe_R",
   "group": "다리",
-  "index": 55,
+  "index": 58,
   "pixels": 153565
  },
  {
@@ -444,7 +468,7 @@
   "ko": "발목프릴_L",
   "en": "AnkleFrill_L",
   "group": "다리",
-  "index": 56,
+  "index": 59,
   "pixels": 33973
  },
  {
@@ -452,7 +476,7 @@
   "ko": "발목프릴_R",
   "en": "AnkleFrill_R",
   "group": "다리",
-  "index": 57,
+  "index": 60,
   "pixels": 33820
  },
  {
@@ -460,7 +484,7 @@
   "ko": "가터",
   "en": "Acc_Garter",
   "group": "다리",
-  "index": 58,
+  "index": 61,
   "pixels": 76211
  },
  {
@@ -468,7 +492,7 @@
   "ko": "허벅지_L",
   "en": "Thigh_L",
   "group": "다리",
-  "index": 59,
+  "index": 62,
   "pixels": 549270
  },
  {
@@ -476,7 +500,7 @@
   "ko": "허벅지_R",
   "en": "Thigh_R",
   "group": "다리",
-  "index": 60,
+  "index": 63,
   "pixels": 569338
  },
  {
@@ -484,7 +508,7 @@
   "ko": "종아리_L",
   "en": "Calf_L",
   "group": "다리",
-  "index": 61,
+  "index": 64,
   "pixels": 524027
  },
  {
@@ -492,15 +516,31 @@
   "ko": "종아리_R",
   "en": "Calf_R",
   "group": "다리",
-  "index": 62,
+  "index": 65,
   "pixels": 523798
+ },
+ {
+  "key": "skirt_back_L",
+  "ko": "스커트_뒷자락_L",
+  "en": "Skirt_Back_L",
+  "group": "스커트_뒤",
+  "index": 66,
+  "pixels": 202733
+ },
+ {
+  "key": "skirt_back_R",
+  "ko": "스커트_뒷자락_R",
+  "en": "Skirt_Back_R",
+  "group": "스커트_뒤",
+  "index": 67,
+  "pixels": 158994
  },
  {
   "key": "chain_L",
   "ko": "금사슬_L",
   "en": "Acc_Chain_L",
   "group": "스커트_뒤",
-  "index": 63,
+  "index": 68,
   "pixels": 39948
  },
  {
@@ -508,7 +548,7 @@
   "ko": "금사슬_R",
   "en": "Acc_Chain_R",
   "group": "스커트_뒤",
-  "index": 64,
+  "index": 69,
   "pixels": 33553
  },
  {
@@ -516,7 +556,7 @@
   "ko": "스커트_긴뒷자락_겉_L",
   "en": "Skirt_Train_Outer_L",
   "group": "스커트_뒤",
-  "index": 65,
+  "index": 70,
   "pixels": 1245758
  },
  {
@@ -524,7 +564,7 @@
   "ko": "스커트_긴뒷자락_겉_R",
   "en": "Skirt_Train_Outer_R",
   "group": "스커트_뒤",
-  "index": 66,
+  "index": 71,
   "pixels": 1170564
  },
  {
@@ -532,7 +572,7 @@
   "ko": "스커트_긴뒷자락_안감_L",
   "en": "Skirt_Train_Lining_L",
   "group": "스커트_뒤",
-  "index": 67,
+  "index": 72,
   "pixels": 1148183
  },
  {
@@ -540,7 +580,7 @@
   "ko": "스커트_긴뒷자락_안감_R",
   "en": "Skirt_Train_Lining_R",
   "group": "스커트_뒤",
-  "index": 68,
+  "index": 73,
   "pixels": 1210955
  },
  {
@@ -548,7 +588,7 @@
   "ko": "뒷머리_상",
   "en": "BackHair_Top",
   "group": "뒷머리",
-  "index": 69,
+  "index": 74,
   "pixels": 123239
  },
  {
@@ -556,7 +596,7 @@
   "ko": "뒷머리_L_안쪽_상",
   "en": "BackHair_L_Inner_Up",
   "group": "뒷머리/뒷머리_L",
-  "index": 70,
+  "index": 75,
   "pixels": 204826
  },
  {
@@ -564,15 +604,15 @@
   "ko": "뒷머리_L_안쪽_하",
   "en": "BackHair_L_Inner_Low",
   "group": "뒷머리/뒷머리_L",
-  "index": 71,
-  "pixels": 151395
+  "index": 76,
+  "pixels": 144680
  },
  {
   "key": "back_L_out_up",
   "ko": "뒷머리_L_바깥_상",
   "en": "BackHair_L_Outer_Up",
   "group": "뒷머리/뒷머리_L",
-  "index": 72,
+  "index": 77,
   "pixels": 75770
  },
  {
@@ -580,7 +620,7 @@
   "ko": "뒷머리_L_바깥_하",
   "en": "BackHair_L_Outer_Low",
   "group": "뒷머리/뒷머리_L",
-  "index": 73,
+  "index": 78,
   "pixels": 49636
  },
  {
@@ -588,7 +628,7 @@
   "ko": "뒷머리_R_안쪽_상",
   "en": "BackHair_R_Inner_Up",
   "group": "뒷머리/뒷머리_R",
-  "index": 74,
+  "index": 79,
   "pixels": 271566
  },
  {
@@ -596,7 +636,7 @@
   "ko": "뒷머리_R_안쪽_하",
   "en": "BackHair_R_Inner_Low",
   "group": "뒷머리/뒷머리_R",
-  "index": 75,
+  "index": 80,
   "pixels": 172704
  },
  {
@@ -604,7 +644,7 @@
   "ko": "뒷머리_R_바깥_상",
   "en": "BackHair_R_Outer_Up",
   "group": "뒷머리/뒷머리_R",
-  "index": 76,
+  "index": 81,
   "pixels": 98768
  },
  {
@@ -612,7 +652,7 @@
   "ko": "뒷머리_R_바깥_하",
   "en": "BackHair_R_Outer_Low",
   "group": "뒷머리/뒷머리_R",
-  "index": 77,
+  "index": 82,
   "pixels": 88730
  }
 ]
