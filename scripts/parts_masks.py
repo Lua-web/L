@@ -630,6 +630,14 @@ def main():
     k3 = np.ones((3, 3), np.uint8)
     for _ in range(8):
         legs = (cv2.dilate(legs.astype(np.uint8), k3) > 0) & (legs | line)
+    # ... and the rest of the outline where a leg faces the empty gap between the legs (up to 3 px: the
+    # pixels within 2 px of the transparent background): blended with the background it is no longer
+    # line-coloured, and on the train layer it made a detached hairline along the inner calf
+    rim = (cv2.dilate((A == 0).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & fg
+    rim[:LOWER_Y] = False
+    rim[FOOT_Y:] = False
+    for _ in range(3):
+        legs = (cv2.dilate(legs.astype(np.uint8), k3) > 0) & (legs | rim)
     # the feet: the ankle frill from SAM; the bow beside it, the crossed ribbons and the platform shoe are
     # everything else on the foot that is not skin
     for s in ("R", "L"):
