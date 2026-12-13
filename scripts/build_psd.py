@@ -53,6 +53,8 @@ DILATE_EXT = {  # extent = own pixels dilated by n px (inside upper layers)
     "hand_R": 70, "hand_L": 70, "band_R": 40, "band_L": 40, "choker": 30, "frill_up": 25,
     "ribbontail": 30,
     "hairbow": 15, "waistbow": 0, "garter": 10, "cuff_L": 0, "cuff_R": 0,
+    # lower legs reach up under the thigh (knee) and down under the ankle frill / shoe top
+    "calf_L": 70, "calf_R": 70, "sock_L": 12, "sock_R": 12,
 }
 # thin line art / small accessories get no underpaint
 NO_UNDER = {"brow_L", "brow_R", "crease_L", "crease_R", "lashup_L", "lashup_R", "lashlow_L", "lashlow_R",
@@ -69,7 +71,7 @@ BACK_SIDE = {s: [k for k, *_ in LAYERS if k.startswith(f"back_{s}_")] for s in "
 BACK_HIDDEN = [(900, 1250), (2000, 1250), (2200, 1450), (2380, 1800), (2500, 2200), (2560, 2600), (2500, 2950),
                (2250, 3080), (1450, 3120), (650, 3080), (400, 2950), (330, 2600), (390, 2200), (520, 1800),
                (700, 1450)]
-SKIN = {"face", "neck", "body", "leg_L", "leg_R", "hand_L", "hand_R"}
+SKIN = {"face", "neck", "body", "leg_L", "leg_R", "calf_L", "calf_R", "hand_L", "hand_R"}
 IRIS = {"R": (1314, 862, 57, 47), "L": (1646, 857, 57, 45)}
 ARM_PATH = {  # centre line (shoulder -> elbow -> wrist) and half widths, for the hidden arms
     "R": [((960, 1540), 72), ((870, 2000), 62), ((780, 2450), 55), ((610, 2830), 50), ((450, 3150), 45),
@@ -199,6 +201,10 @@ def main():
             ext |= arm_mask(k[-1])
         if k in back_cell:
             ext |= back_cell[k]
+        if k == "skirt_train":
+            # behind the legs: rows where the train shows on both sides of a leg are bridged
+            ext |= cv2.morphologyEx(core.astype(np.uint8), cv2.MORPH_CLOSE,
+                                    np.ones((1, 401), np.uint8)).astype(bool) & poly_mask("train_zone")
         if k in DILATE_EXT and DILATE_EXT[k] > 0:
             n = DILATE_EXT[k]
             ext |= cv2.dilate(core.astype(np.uint8),
@@ -276,6 +282,10 @@ def main():
             feather = np.clip(cv2.GaussianBlur((c_under | c_core).astype(np.float32), (0, 0), 0.8) * 2, 0, 1)
             if k == "mouthinner":
                 rgba[..., 3][c_under] = feather[c_under]
+            elif k == "skirt_train":
+                # sheer fabric: the hidden part keeps the train's own (see-through) opacity
+                at = propagate(np.repeat(A[sl][..., None], 3, 2), (c_core & (A[sl] > 0.05)).astype(np.float32))[..., 0]
+                rgba[..., 3][c_under] = (np.clip(at, 0, 1) * solid[sl] * feather)[c_under]
             else:
                 rgba[..., 3][c_under] = (solid[sl] * feather)[c_under]
 
@@ -344,7 +354,7 @@ def main():
     GROUP_EN = {"머리장식": "HairAcc", "귀걸이": "Earrings", "앞머리": "FrontHair", "옆머리": "SideHair",
                 "얼굴": "Face", "눈_L": "Eye_L", "눈_R": "Eye_R", "목장식": "Neckwear", "팔_L": "Arm_L",
                 "팔_R": "Arm_R", "몸": "Body", "스커트": "Skirt", "다리": "Legs", "뒷머리": "BackHair",
-                "뒷머리_L": "BackHair_L", "뒷머리_R": "BackHair_R"}
+                "뒷머리_L": "BackHair_L", "뒷머리_R": "BackHair_R", "스커트_뒤": "SkirtTrain"}
     # reference (hidden, bottom)
     ref_layer = PixelLayer.frompil(Image.fromarray((U * 255 + 0.5).astype(np.uint8)).convert("RGBA"), psd,
                                    "Reference", PAD_TOP, PAD_SIDE)
@@ -442,7 +452,8 @@ def make_previews(layers, comp, label, out_dir, hidden, tag="v3"):
                                               "ahoge"} | {k for k in HAIR if k.startswith(("bangs_", "side_"))}))),
         ("의상·소매 숨김", small_img(render({"cuff_L", "band_L", "sleeve_L", "cuff_R", "band_R", "sleeve_R",
                                        "waistbow", "frill_up", "top", "skirt_front", "skirt_back", "garter",
-                                       "neckbow", "choker"} | {k for k in HAIR if k.startswith("side_")}))),
+                                       "neckbow", "choker", "skirt_train", "sock_L", "sock_R", "shoe_L", "shoe_R"}
+                                      | {k for k in HAIR if k.startswith("side_")}))),
         ("몸·팔·다리 아래 뒷머리만", small_img(render({k for k, *_ in LAYERS if not k.startswith("back_")}))),
     ]
     sheet = Image.new("RGB", (tw * len(panels) + 10 * (len(panels) + 1), th + 60), "white")

@@ -1,6 +1,9 @@
 """Real-CUGAN (ONNX) tiled upscaler.
 
-usage: python3 upscale_cugan.py MODEL.onnx SCALE INPUT OUTPUT [--alpha 1.0] [--tile 256]
+usage: python3 upscale_cugan.py MODEL.onnx SCALE INPUT OUTPUT [--alpha 1.0] [--tile 256] [--blend-shift]
+
+--blend-shift runs a second pass on a tile grid shifted by half a tile and blends the two,
+each weighted by distance to its own tile borders, so no tile seam shows on smooth areas.
 """
 import argparse
 import numpy as np
@@ -30,6 +33,30 @@ def upscale(img: np.ndarray, model_path: str, scale: int, tile: int = 256, pad: 
     return np.clip(out, 0, 1)
 
 
+def _edge_weight(n, tile, shift, scale):
+    """Per output pixel along one axis: distance (source px) to the nearest interior tile border
+    of a grid whose borders sit at shift + k*tile, ramped to 1 over a quarter tile."""
+    c = (np.arange(n * scale) + 0.5) / scale
+    borders = np.arange(shift if shift else tile, n, tile, dtype=np.float64)
+    if len(borders) == 0:
+        return np.ones(n * scale, np.float32)
+    d = np.min(np.abs(c[:, None] - borders[None, :]), axis=1)
+    return np.clip(d / (tile / 4), 0, 1).astype(np.float32)
+
+
+def upscale_blend(img, model_path, scale, tile=256, alpha=1.0):
+    H, W, _ = img.shape
+    s = tile // 2
+    a = upscale(img, model_path, scale, tile, alpha=alpha)
+    b = upscale(np.pad(img, ((s, 0), (s, 0), (0, 0)), mode="reflect"), model_path, scale, tile,
+                alpha=alpha)[s * scale:, s * scale:]
+    wa = _edge_weight(H, tile, 0, scale)[:, None] * _edge_weight(W, tile, 0, scale)[None, :]
+    wb = _edge_weight(H, tile, tile - s, scale)[:, None] * _edge_weight(W, tile, tile - s, scale)[None, :]
+    tot = wa + wb
+    wa = np.where(tot > 1e-6, wa / np.maximum(tot, 1e-6), 0.5)[..., None]
+    return a * wa + b * (1 - wa)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
@@ -38,8 +65,12 @@ if __name__ == "__main__":
     ap.add_argument("output")
     ap.add_argument("--alpha", type=float, default=1.0)
     ap.add_argument("--tile", type=int, default=256)
+    ap.add_argument("--blend-shift", action="store_true")
     a = ap.parse_args()
     im = np.asarray(Image.open(a.input).convert("RGB"), np.float32) / 255.0
-    up = upscale(im, a.model, a.scale, a.tile, alpha=a.alpha)
+    if a.blend_shift:
+        up = upscale_blend(im, a.model, a.scale, a.tile, alpha=a.alpha)
+    else:
+        up = upscale(im, a.model, a.scale, a.tile, alpha=a.alpha)
     Image.fromarray((up * 255 + 0.5).astype(np.uint8)).save(a.output)
     print("saved", a.output, up.shape)

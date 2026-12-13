@@ -4,7 +4,10 @@ front hair locks). Coordinates are in the 3x upscaled image (2880x3840).
 Each crop is encoded once; each job gives positive points, negative points and/or
 a box. Output: masks/<name>.png (8-bit, 255 = inside) at full upscaled size.
 
-usage: python3 sam_jobs.py UPSCALED.png OUT_DIR [only_name ...]
+Jobs on crops below row 3400 belong to the full-body frame (2880x7920, LOWER); the rest were made
+on the bust frame (2880x3840) and are run on it.
+
+usage: python3 sam_jobs.py UPSCALED.png OUT_DIR [--bust | --lower] [only_name ...]
 """
 import os
 import sys
@@ -82,64 +85,42 @@ JOBS = {
         ("leg_L", dict(pos=[(1700, 3500), (1800, 3750), (1600, 3800)], neg=[(1450, 3500), (2100, 3600)])),
         ("garter", dict(bbox=(900, 3560, 1460, 3830), pos=[(1050, 3650), (1350, 3650), (1170, 3720)])),
     ],
-    (850, 380, 1250, 860): [
-        ("hairflowers", dict(bbox=(925, 415, 1165, 820), pos=[(1080, 490), (1010, 610), (985, 760)],
-                             neg=[(880, 480), (1200, 650)])),
+    # ---- lower body (full-body frame, rows below the bust frame's 3840): the legs down to the ankle frills
+    (850, 3600, 2050, 6800): [
+        ("leg_low_R", dict(pos=[(1230, 4050), (1269, 4500), (1284, 4950), (1251, 5400), (1233, 5850), (1248, 6300),
+                                (1266, 6690)],
+                           neg=[(1020, 4800), (1443, 4800), (1080, 6000), (1443, 6000), (1269, 6870)])),
+        ("leg_low_L", dict(pos=[(1617, 4050), (1608, 4500), (1617, 4950), (1653, 5400), (1665, 5850), (1650, 6300),
+                                (1629, 6690)],
+                           neg=[(1800, 4800), (1443, 4800), (1830, 6000), (1443, 6000), (1629, 6870)])),
     ],
-    (1150, 1420, 1850, 2100): [
-        ("neckstreamers", dict(bbox=(1300, 1440, 1730, 2080), pos=[(1370, 1700), (1385, 1900), (1620, 1700),
-                                                                    (1640, 1900), (1500, 1620)],
-                               neg=[(1250, 1650), (1750, 1650), (1500, 1880)])),
-    ],
-    (1100, 2080, 1900, 2480): [
-        ("corset", dict(bbox=(1180, 2120, 1800, 2440), pos=[(1300, 2250), (1700, 2250), (1500, 2300),
-                                                             (1250, 2350), (1750, 2350)])),
-    ],
-    (900, 650, 1450, 1500): [
-        ("sideframe_R", dict(pos=[(1190, 1340), (1160, 1180), (1140, 1020), (1120, 880)],
-                             neg=[(1300, 1000), (1260, 1250), (1000, 1100), (1210, 1150)])),
-    ],
-    (1550, 650, 2100, 1500): [
-        ("sideframe_L", dict(pos=[(1795, 1340), (1810, 1180), (1820, 1020), (1830, 880)],
-                             neg=[(1650, 1000), (1700, 1250), (1950, 1100), (1740, 1150)])),
-    ],
-    (650, 2150, 1400, 3000): [
-        ("sidelock_R_low2", dict(pos=[(1130, 2250), (994, 2400), (960, 2550), (980, 2700)],
-                                 neg=[(800, 2500), (1250, 2400), (1200, 2700), (850, 2800)])),
-    ],
-    (560, 1760, 1100, 2200): [
-        ("bandruffle_R", dict(bbox=(600, 1960, 1060, 2160), pos=[(700, 2090), (830, 2110), (960, 2080), (760, 2030)],
-                              neg=[(650, 2210), (1090, 2050)])),
-    ],
-    (1800, 1760, 2340, 2200): [
-        ("bandruffle_L", dict(bbox=(1840, 1960, 2300, 2160), pos=[(2200, 2090), (2070, 2110), (1940, 2080),
-                                                                  (2140, 2030)],
-                              neg=[(2250, 2210), (1810, 2050)])),
-    ],
-    (450, 600, 1150, 1650): [
-        ("ribbontail", dict(pos=[(760, 1000), (700, 1250), (850, 1150), (780, 1400), (900, 900)],
-                            neg=[(1050, 1200), (550, 1500), (1000, 900)])),
-        # second (dark, spangled) tail strip and the short light strip from the knot: they hang between
-        # hair strands, so the single ribbontail prompt only catches part of them
-        ("ribbontail_B", dict(pos=[(905, 950), (880, 1050), (840, 1200), (800, 1350)],
-                              neg=[(1050, 1200), (700, 1000), (960, 1100)])),
-        ("ribbontail_C", dict(pos=[(960, 880), (950, 1000), (945, 1150)],
-                              neg=[(1050, 1200), (880, 1050), (1020, 950)])),
-        # lower fold of the bow under the flowers (hangs below the hairbow crop's loops)
-        ("hairbow_low", dict(pos=[(870, 760), (930, 820), (960, 900)], neg=[(1050, 900), (800, 700), (1000, 700)])),
+    # feet: the white frilled ankle cuff with its band and star (the bow beside it and the ribbons below
+    # belong to the shoe, see parts_masks.py)
+    (900, 6600, 2050, 7800): [
+        ("sock_R", dict(bbox=(1140, 6765, 1412, 6945), pos=[(1200, 6804), (1275, 6870), (1365, 6900), (1170, 6900)],
+                        neg=[(1275, 6735), (1275, 6990), (1080, 6870)])),
+        ("sock_L", dict(bbox=(1500, 6765, 1766, 6945), pos=[(1560, 6804), (1635, 6870), (1725, 6900), (1755, 6810)],
+                        neg=[(1635, 6735), (1635, 6990), (1830, 6870)])),
     ],
 }
 
 
+LOWER_Y0 = 3400
+
+
 def main():
     upscaled, out_dir = sys.argv[1], sys.argv[2]
-    only = set(sys.argv[3:])
+    which = {"--bust": False, "--lower": True}
+    part = next((which[a] for a in sys.argv[3:] if a in which), None)
+    only = {a for a in sys.argv[3:] if a not in which}
     os.makedirs(out_dir, exist_ok=True)
     U = np.asarray(Image.open(upscaled).convert("RGB"))
     H, W = U.shape[:2]
     sam = SAM()
     for box, jobs in JOBS.items():
         if only and not any(n in only for n, _ in jobs):
+            continue
+        if part is not None and (box[1] >= LOWER_Y0) != part:
             continue
         sam.set_image(U, box)
         x0, y0, x1, y1 = box

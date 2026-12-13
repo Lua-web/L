@@ -28,6 +28,35 @@ def isnet_mask(rgb: np.ndarray, model: str) -> np.ndarray:
     return cv2.resize(m, (W, H), interpolation=cv2.INTER_CUBIC).clip(0, 1)
 
 
+def isnet_mask_tall(rgb: np.ndarray, model: str, fade=(3700, 3760)) -> np.ndarray:
+    """A full-body frame is much taller than the 3:4 bust frame the hand-tuned rules were made
+    on. ISNet sees a whole image at 1024 px, so run it on 3:4 windows at the bust frame's scale:
+    the top one is the bust frame, the next starts just above `fade` (or is the bottom one), and
+    if the frame is taller still, a last one ends at the bottom. Neighbouring windows are
+    cross-faded over `fade` rows, then over 60 rows in the middle of their overlap."""
+    H, W, _ = rgb.shape
+    win = int(round(W * 4 / 3))
+    if H <= win:
+        return isnet_mask(rgb, model)
+    starts = [0, min(fade[0] - 60, H - win)]
+    if starts[-1] + win < H:
+        starts.append(H - win)
+    assert starts[1] <= fade[0] and fade[1] <= win, "fade rows outside the first two windows"
+    m = isnet_mask(rgb[:win], model)
+    m = np.concatenate([m, np.zeros((H - win, W), np.float32)])
+    for j in range(1, len(starts)):
+        s0 = starts[j]
+        if j == 1:
+            f0, f1 = fade
+        else:
+            mid = (s0 + starts[j - 1] + win) // 2
+            f0, f1 = mid - 30, mid + 30
+        win_m = isnet_mask(rgb[s0:s0 + win], model)
+        t = np.clip((np.arange(s0, s0 + win) - f0 + 0.5) / (f1 - f0), 0, 1)[:, None]
+        m[s0:s0 + win] = m[s0:s0 + win] * (1 - t) + win_m * t
+    return m
+
+
 def bg_field(I: np.ndarray, known: np.ndarray, step: int = 8) -> np.ndarray:
     """Smooth per-pixel background colour from known background pixels (push-pull at 1/step)."""
     H, W, _ = I.shape
@@ -62,7 +91,7 @@ def main():
     a = ap.parse_args()
 
     I = np.asarray(Image.open(a.upscaled).convert("RGB"), np.float32) / 255.0
-    m = isnet_mask(I, a.isnet)
+    m = isnet_mask_tall(I, a.isnet)
     sheer = None
     if a.sheer and os.path.exists(a.sheer):
         sheer = np.asarray(Image.open(a.sheer)) > 127
@@ -103,8 +132,8 @@ RETOUCH = [
 #     points (x, y) on the outer edge of that line; the strand's width past it, measured on row ya,
 #     shrinks along a cosine to nothing at row yb (yb may be above ya). Only cuts unless "set",
 #     which also fills the wedge (drawn colour) so a band starts without a ledge.
-#   ("fill", seed, box): a hole enclosed by hair (the alpha < 0.5 region at `seed`, which must not reach
-#     the border of `box`) is filled with the drawn colour, its anti-aliased rim included.
+#   ("fill", seed, box): a hole enclosed by hair or cloth (the alpha < 0.5 region at `seed`, which must not
+#     reach the border of `box`) is filled with the drawn colour, its anti-aliased rim included.
 #   ("gap", left, right[, depth[, sub[, back]]]): a background gap between two strands, each side given as
 #     (x, y) points of its edge (x = last hair pixel + 0.5 + the part of the next pixel the line covers,
 #     joined by straight lines between the points; either list may be empty).
@@ -225,6 +254,10 @@ FINISH = [
              (2412.7, 1732), (2416.6, 1734), (2420.3, 1736), (2424.0, 1738), (2427.5, 1740), (2430.9, 1742),
              (2434.3, 1744), (2437.5, 1746), (2440.6, 1748), (2443.6, 1750), (2446.5, 1752), (2449.3, 1754),
              (2452.0, 1756), (2454.6, 1758), (2456.6, 1760)], [], 0, 4),
+    # full-body frame, right side of the long train: a see-through pocket of the sheer train that ISNet
+    # calls background would leave the fold beside it hanging as a loose strip -> a closed pocket there is
+    # cloth (skipped when there is none)
+    ("fill", (2250, 4650), (2100, 3880, 2380, 5330)),
 ]
 
 
