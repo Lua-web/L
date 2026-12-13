@@ -2,7 +2,7 @@
  "qa": {
   "rgb_max_err_255": 3.039836883544922e-05,
   "rgb_p999_err_255": 1.519918441772461e-05,
-  "rgb_mean_err_255": 7.544393554326234e-08,
+  "rgb_mean_err_255": 9.028123315601988e-08,
   "alpha_max_err_255": 0.0,
   "alpha_p999_err_255": 0.0,
   "unassigned_px": 0,
@@ -259,9 +259,29 @@
    "visible": 523798,
    "underpaint": 116435
   },
-  "skirt_train": {
-   "visible": 4848961,
-   "underpaint": 583449
+  "chain_L": {
+   "visible": 39948,
+   "underpaint": 0
+  },
+  "chain_R": {
+   "visible": 33553,
+   "underpaint": 0
+  },
+  "skirt_train_out_L": {
+   "visible": 1245758,
+   "underpaint": 12576
+  },
+  "skirt_train_out_R": {
+   "visible": 1170564,
+   "underpaint": 6081
+  },
+  "skirt_train_in_L": {
+   "visible": 1148183,
+   "underpaint": 823021
+  },
+  "skirt_train_in_R": {
+   "visible": 1210955,
+   "underpaint": 761916
   },
   "back_top": {
    "visible": 123239,

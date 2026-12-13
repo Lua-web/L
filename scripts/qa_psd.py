@@ -115,7 +115,7 @@ def main():
     hair = {ko for k, ko, *_ in LAYERS if k in HAIR_KEYS}
     cloth = {ko for k, ko, *_ in LAYERS if k.startswith(("sleeve_", "band_", "cuff_", "ribbontail", "hairbow",
                                                           "moonpin", "skirt_", "frill_", "top", "waistbow",
-                                                          "neckbow", "choker", "earring_"))}
+                                                          "neckbow", "choker", "earring_", "chain_"))}
     allk = {ko for k, ko, *_ in LAYERS} | {"원본_업스케일 (참고)"}
     hv = [("PSD 합성", comp), ("의상·장식 숨김 (소매 뒤 머리 포함)", comp_layers(psd, cloth)),
           ("머리카락 레이어만", comp_layers(psd, allk - hair))]

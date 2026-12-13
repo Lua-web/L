@@ -496,19 +496,59 @@
   "pixels": 523798
  },
  {
-  "key": "skirt_train",
-  "ko": "스커트_긴뒷자락",
-  "en": "Skirt_Train",
+  "key": "chain_L",
+  "ko": "금사슬_L",
+  "en": "Acc_Chain_L",
   "group": "스커트_뒤",
   "index": 63,
-  "pixels": 4848961
+  "pixels": 39948
+ },
+ {
+  "key": "chain_R",
+  "ko": "금사슬_R",
+  "en": "Acc_Chain_R",
+  "group": "스커트_뒤",
+  "index": 64,
+  "pixels": 33553
+ },
+ {
+  "key": "skirt_train_out_L",
+  "ko": "스커트_긴뒷자락_겉_L",
+  "en": "Skirt_Train_Outer_L",
+  "group": "스커트_뒤",
+  "index": 65,
+  "pixels": 1245758
+ },
+ {
+  "key": "skirt_train_out_R",
+  "ko": "스커트_긴뒷자락_겉_R",
+  "en": "Skirt_Train_Outer_R",
+  "group": "스커트_뒤",
+  "index": 66,
+  "pixels": 1170564
+ },
+ {
+  "key": "skirt_train_in_L",
+  "ko": "스커트_긴뒷자락_안감_L",
+  "en": "Skirt_Train_Lining_L",
+  "group": "스커트_뒤",
+  "index": 67,
+  "pixels": 1148183
+ },
+ {
+  "key": "skirt_train_in_R",
+  "ko": "스커트_긴뒷자락_안감_R",
+  "en": "Skirt_Train_Lining_R",
+  "group": "스커트_뒤",
+  "index": 68,
+  "pixels": 1210955
  },
  {
   "key": "back_top",
   "ko": "뒷머리_상",
   "en": "BackHair_Top",
   "group": "뒷머리",
-  "index": 64,
+  "index": 69,
   "pixels": 123239
  },
  {
@@ -516,7 +556,7 @@
   "ko": "뒷머리_L_안쪽_상",
   "en": "BackHair_L_Inner_Up",
   "group": "뒷머리/뒷머리_L",
-  "index": 65,
+  "index": 70,
   "pixels": 204826
  },
  {
@@ -524,7 +564,7 @@
   "ko": "뒷머리_L_안쪽_하",
   "en": "BackHair_L_Inner_Low",
   "group": "뒷머리/뒷머리_L",
-  "index": 66,
+  "index": 71,
   "pixels": 151395
  },
  {
@@ -532,7 +572,7 @@
   "ko": "뒷머리_L_바깥_상",
   "en": "BackHair_L_Outer_Up",
   "group": "뒷머리/뒷머리_L",
-  "index": 67,
+  "index": 72,
   "pixels": 75770
  },
  {
@@ -540,7 +580,7 @@
   "ko": "뒷머리_L_바깥_하",
   "en": "BackHair_L_Outer_Low",
   "group": "뒷머리/뒷머리_L",
-  "index": 68,
+  "index": 73,
   "pixels": 49636
  },
  {
@@ -548,7 +588,7 @@
   "ko": "뒷머리_R_안쪽_상",
   "en": "BackHair_R_Inner_Up",
   "group": "뒷머리/뒷머리_R",
-  "index": 69,
+  "index": 74,
   "pixels": 271566
  },
  {
@@ -556,7 +596,7 @@
   "ko": "뒷머리_R_안쪽_하",
   "en": "BackHair_R_Inner_Low",
   "group": "뒷머리/뒷머리_R",
-  "index": 70,
+  "index": 75,
   "pixels": 172704
  },
  {
@@ -564,7 +604,7 @@
   "ko": "뒷머리_R_바깥_상",
   "en": "BackHair_R_Outer_Up",
   "group": "뒷머리/뒷머리_R",
-  "index": 71,
+  "index": 76,
   "pixels": 98768
  },
  {
@@ -572,7 +612,7 @@
   "ko": "뒷머리_R_바깥_하",
   "en": "BackHair_R_Outer_Low",
   "group": "뒷머리/뒷머리_R",
-  "index": 72,
+  "index": 77,
   "pixels": 88730
  }
 ]

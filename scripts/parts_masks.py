@@ -77,7 +77,10 @@ BASE_LAYERS = [
     ("leg_R", "허벅지_R", "Thigh_R", "다리"),
     ("calf_L", "종아리_L", "Calf_L", "다리"),
     ("calf_R", "종아리_R", "Calf_R", "다리"),
-    ("skirt_train", "스커트_긴뒷자락", "Skirt_Train", "스커트_뒤"),
+    # the gold chains with star charms beside the legs hang in front of the train
+    ("chain_L", "금사슬_L", "Acc_Chain_L", "스커트_뒤"),
+    ("chain_R", "금사슬_R", "Acc_Chain_R", "스커트_뒤"),
+    ("skirt_train", "스커트_긴뒷자락", "Skirt_Train", "스커트_뒤"),     # split into TRAIN_PARTS at the end
     ("back_up", "뒷머리_상", "BackHair_Upper", "뒷머리"),
     ("back_mid_L", "뒷머리_중_L", "BackHair_Mid_L", "뒷머리"),
     ("back_mid_R", "뒷머리_중_R", "BackHair_Mid_R", "뒷머리"),
@@ -114,11 +117,21 @@ HAIR_PARTS = {
 }
 
 
+# the long train: on each side a sheer outer layer (white sheer, gold piped hem, gold stars and scrolls),
+# falling in a cascade on the outer side, over a deep periwinkle lining next to (and behind) the legs
+TRAIN_PARTS = [("skirt_train_out_L", "스커트_긴뒷자락_겉_L", "Skirt_Train_Outer_L", "스커트_뒤"),
+               ("skirt_train_out_R", "스커트_긴뒷자락_겉_R", "Skirt_Train_Outer_R", "스커트_뒤"),
+               ("skirt_train_in_L", "스커트_긴뒷자락_안감_L", "Skirt_Train_Lining_L", "스커트_뒤"),
+               ("skirt_train_in_R", "스커트_긴뒷자락_안감_R", "Skirt_Train_Lining_R", "스커트_뒤")]
+
+
 def _final_layers():
     out, done = [], set()
     for row in BASE_LAYERS:
         g = HAIR_GROUP.get(row[0])
-        if g is None:
+        if row[0] == "skirt_train":
+            out.extend(TRAIN_PARTS)
+        elif g is None:
             out.append(row)
         elif g not in done:
             out.extend(HAIR_PARTS[g])
@@ -135,6 +148,35 @@ CX = 1450  # body centre line (x) in the upscaled frame
 KNEE_Y = 5100   # thigh / calf cut (narrowest point of both legs between thigh and calf)
 FOOT_Y = 6740   # the feet (ankle frill, bow, crossed ribbons, shoe) start here
 LOWER_Y = 3760  # below this row there is no hair: leftovers go to the lower-body parts
+
+# the two gold chains beside the legs: centre line knots (x, y; the chain itself is a twisted line 6-10 px
+# wide), the star charms (centre x, y, half width, half height of their box; the last one is the big
+# charm with a gem) and the beads (centre). Each chain starts where it comes out from under a fold of the
+# train (R) or at its top star (L).
+CHAINS = {
+    "R": dict(path=[(712, 3935), (710, 4110), (705, 4260), (701, 4410), (696, 4560), (691, 4710), (687, 4860),
+                    (686, 5010), (684, 5160), (684, 5310), (682, 5460), (683, 5530)],
+              stars=[(697, 4455, 45, 65), (684, 5049, 45, 65), (683, 5635, 80, 125)],
+              beads=[(711, 4068), (693, 4668), (688, 4890), (685, 5254), (684, 5456)]),
+    "L": dict(path=[(2196, 3940), (2199, 4030), (2204, 4180), (2209, 4330), (2215, 4480), (2219, 4630), (2223, 4780),
+                    (2226, 4930), (2227, 5080), (2229, 5230), (2229, 5380), (2229, 5530), (2229, 5650)],
+              stars=[(2185, 3901, 45, 65), (2214, 4513, 45, 65), (2228, 5141, 45, 65), (2228, 5762, 80, 125)],
+              beads=[(2201, 4104), (2210, 4238), (2211, 4351), (2223, 4737), (2228, 4972), (2229, 5357), (2229, 5571)]),
+}
+# seeds for splitting each side of the train into its outer sheer layer and the lining (the boundary itself
+# comes from the line art, see train_split)
+TRAIN_SEEDS = {
+    "R": dict(outer=[(150, 4150), (375, 4275), (500, 3775), (250, 3800), (100, 4775), (325, 4850), (375, 5050),
+                     (150, 5200), (250, 5400), (150, 5650), (250, 5850), (150, 6150), (225, 6400), (150, 6650),
+                     (225, 6900), (250, 7100)],
+              lining=[(825, 4150), (640, 4420), (900, 4525), (600, 4600), (875, 4900), (750, 5150), (950, 5275), (575, 5450),
+                      (800, 5550), (500, 5825), (700, 5850), (450, 6050), (475, 6275)]),
+    "L": dict(outer=[(2370, 4100), (2620, 4150), (2245, 3750), (2720, 4600), (2545, 4825), (2820, 4950), (2420, 5200),
+                     (2620, 5400), (2770, 5150), (2720, 5775), (2820, 6025), (2670, 6275), (2720, 6525), (2745, 6775),
+                     (2670, 7100)],
+              lining=[(1920, 4025), (1995, 4400), (2170, 4650), (1920, 4775), (2070, 5025), (2320, 4900), (1995, 5275),
+                      (2170, 5400), (2170, 5650), (2345, 5900), (2470, 6100), (2495, 6400), (2245, 5850)]),
+}
 
 # ---------------------------------------------------------------- polygons
 POLY = {
@@ -443,6 +485,76 @@ def leg_split(legs, x0=1300, x1=1600, start=1445, y0=3840):
     return out
 
 
+def chain_mask(R, G, B, lum, spec):
+    """One gold chain: the warm (gold) or dark (maroon outline) pixels connected to its centre line, inside
+    a corridor of +-8 px around the line widened to the boxes of its stars and beads; holes filled (the
+    big charm's lavender gem, highlights), grown 2 px into the anti-aliased rim (with less, a faint ring of
+    the chain's outline stays on the train and shows when the chain swings). The train's lavender,
+    its white fold lines and pale embroidery are not warm, so they stay out."""
+    from scipy import ndimage as ndi
+    py = np.array([p[1] for p in spec["path"]])
+    px = np.array([p[0] for p in spec["path"]], np.float32)
+    ys = np.arange(py[0], py[-1] + 1)
+    cx = np.round(np.interp(ys, py, px)).astype(int)
+    allowed = np.zeros(R.shape, bool)
+    seed = np.zeros(R.shape, bool)
+    for y, x in zip(ys, cx):
+        allowed[y, x - 8:x + 9] = True
+        seed[y, x - 2:x + 3] = True
+    for x, y, rx, ry in spec["stars"]:
+        allowed[y - ry:y + ry + 1, x - rx:x + rx + 1] = True
+        seed[y - 3:y + 4, x - 3:x + 4] = True
+    for x, y in spec["beads"]:
+        allowed[y - 16:y + 17, x - 16:x + 17] = True
+    m = ((R - B > 0.06) | ((lum < 0.42) & (R - B > -0.12))) & allowed
+    _, cc = cv2.connectedComponents(m.astype(np.uint8), connectivity=8)
+    keep = np.unique(cc[seed & m])
+    ch = np.isin(cc, keep[keep > 0])
+    ch = ndi.binary_fill_holes(ch)
+    return (cv2.dilate(ch.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & allowed
+
+
+def train_split(train, chains, U, side_R):
+    """The train's pixels -> {part key: mask}. On each side a marker watershed on the line art (gradient
+    of the lightly smoothed picture): seeds (TRAIN_SEEDS) on the outer sheer layer and on the lining, and
+    the whole gold hem (the long gold curves of the outer layer's piped edge) as outer seed, so the
+    boundary runs along the hem's outline on the lining side and, above the hem, along the outer layer's
+    drawn edge. The chains in front are inpainted away first (their own outlines would wall off pockets
+    of fabric beside the charms; the hem lines they cross are carried over by the inpainting) and their
+    pixels are flooded like the fabric. Train pixels no seed reaches (the lining between the thighs) go
+    to the nearest part, the side is split down the gap between the legs."""
+    from skimage.segmentation import watershed
+    chd = cv2.dilate(chains.astype(np.uint8), np.ones((7, 7), np.uint8))
+    U8 = cv2.inpaint(np.clip(U * 255 + 0.5, 0, 255).astype(np.uint8), chd, 5, cv2.INPAINT_TELEA)
+    U = U8.astype(np.float32) / 255.0
+    R, G, B = U[..., 0], U[..., 1], U[..., 2]
+    us = cv2.GaussianBlur(U, (0, 0), 1.2)
+    gx = cv2.Sobel(us, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(us, cv2.CV_32F, 0, 1, ksize=3)
+    elev = np.sqrt((gx ** 2 + gy ** 2).sum(2))
+    region = train | chains
+    gold = (R - B > 0.10) & (G - B > 0.04) & region & (chd == 0)
+    n, cc, st, _ = cv2.connectedComponentsWithStats(
+        cv2.morphologyEx(gold.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)), connectivity=8)
+    hem = np.isin(cc, [i for i in range(1, n) if st[i, cv2.CC_STAT_HEIGHT] >= 180]) & gold
+    markers = np.zeros(train.shape, np.int32)
+    for s in ("R", "L"):
+        for lbl, key in ((1, "outer"), (2, "lining")):
+            for x, y in TRAIN_SEEDS[s][key]:
+                cv2.circle(markers, (x, y), 10, lbl, -1)
+    markers[hem] = 1
+    markers[~region] = 0
+    ws = watershed(elev, markers, mask=region).astype(np.uint8)
+    left = region & (ws == 0)
+    if left.any():
+        ws[left] = nearest_label(ws, left, [1, 2])[left]
+    out = {}
+    for s, side in (("R", side_R), ("L", ~side_R)):
+        out["skirt_train_out_" + s] = train & (ws == 1) & side
+        out["skirt_train_in_" + s] = train & (ws == 2) & side
+    return out
+
+
 def nearest_label(label, where, allowed):
     """For pixels in `where`, the nearest label among `allowed` (by distance transform)."""
     best = np.zeros_like(label)
@@ -652,6 +764,8 @@ def main():
     M["calf_R"] = legs & side_R & (yy >= KNEE_Y)
     M["calf_L"] = legs & ~side_R & (yy >= KNEE_Y)
     M["skirt_train"] = train
+    for s in ("R", "L"):
+        M["chain_" + s] = chain_mask(R, G, B, lum, CHAINS[s]) & train
 
     # back hair zones (fallback for everything unclaimed)
     yy = np.arange(H)[:, None]
@@ -667,7 +781,7 @@ def main():
         label[m] = BIDX[k]
     # lower body: whatever no mask claimed (anti-aliased rims, stray specks) -> nearest lower part
     lower_set = [BIDX[k] for k in ("skirt_back", "shoe_L", "shoe_R", "sock_L", "sock_R", "garter", "leg_L",
-                                   "leg_R", "calf_L", "calf_R", "skirt_train")]
+                                   "leg_R", "calf_L", "calf_R", "skirt_train", "chain_L", "chain_R")]
     left = fg & (label == 0) & (yy >= LOWER_Y)
     if left.any():
         label[left] = nearest_label(label, left, lower_set)[left]
@@ -730,7 +844,11 @@ def main():
     elev = hair_elevation(U)
     final = np.zeros((H, W), np.uint8)
     for k, *_ in BASE_LAYERS:
-        if k not in HAIR_GROUP:
+        if k == "skirt_train":
+            chains = (label == BIDX["chain_R"]) | (label == BIDX["chain_L"])
+            for kk, m in train_split(label == BIDX[k], chains, U, side_R).items():
+                final[m] = IDX[kk]
+        elif k not in HAIR_GROUP:
             final[label == BIDX[k]] = IDX[k]
     behind = np.zeros((H, W), np.uint8)
     # the borders between hair groups (front / side_L / side_R / back) come from polygons and
