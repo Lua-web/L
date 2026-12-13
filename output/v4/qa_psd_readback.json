@@ -1,0 +1,45 @@
+{
+ "file": "Amane_Lua_Live2D_parts_v4.psd",
+ "size_MB": 73.6,
+ "canvas": [
+  3120,
+  7080
+ ],
+ "mode": "3",
+ "depth": 8,
+ "layer_count": 73,
+ "groups": [
+  "머리장식",
+  "귀걸이",
+  "앞머리",
+  "옆머리",
+  "눈_L",
+  "눈_R",
+  "얼굴",
+  "목장식",
+  "팔_L",
+  "팔_R",
+  "몸",
+  "스커트",
+  "다리",
+  "스커트_뒤",
+  "뒷머리_L",
+  "뒷머리_R",
+  "뒷머리"
+ ],
+ "order_matches_prompt": true,
+ "hidden_layers": [
+  "입안",
+  "원본_업스케일 (참고)"
+ ],
+ "composite_rgb_max_err_255": 0.0,
+ "composite_alpha_max_err_255": 0.0,
+ "pass_composite": true,
+ "merged_image_rgb_max_err_255": 1.0,
+ "merged_image_alpha_max_err_255": 0.0,
+ "pass_merged_image": true,
+ "detached_pieces": 0,
+ "detached_px": 0,
+ "edge_pixels": 35442,
+ "edge_still_bg_coloured_pct": 1.45
+}
