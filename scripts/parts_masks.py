@@ -133,6 +133,14 @@ SKIRT_PARTS = [("skirt_panel", "의상프릴_하_앞판", "Frill_Lower_Front", "
                ("skirt_side_R", "의상프릴_하_옆_R", "Frill_Lower_Side_R", "스커트"),
                ("skirt_under_L", "의상프릴_하_속_L", "Frill_Lower_Under_L", "스커트"),
                ("skirt_under_R", "의상프릴_하_속_R", "Frill_Lower_Under_R", "스커트")]
+# small accessories that swing on their own, split off the part they were drawn with (see acc_mask)
+ACC_PARTS = {
+    "shoe_L": [("anklebow_L", "발목리본_L", "Acc_AnkleBow_L", "다리"),
+               ("anklebow_R", "발목리본_R", "Acc_AnkleBow_R", "다리"),
+               ("toe_L", "신발_앞코장식_L", "Acc_ToeStar_L", "다리"),
+               ("toe_R", "신발_앞코장식_R", "Acc_ToeStar_R", "다리")],
+    "garter": [("garter_charm", "가터_별장식", "Acc_GarterCharm", "다리")],
+}
 SKIRT_BACK_PARTS = [("skirt_back_L", "스커트_뒷자락_L", "Skirt_Back_L", "스커트_뒤"),
                     ("skirt_back_R", "스커트_뒷자락_R", "Skirt_Back_R", "스커트_뒤")]
 
@@ -149,6 +157,9 @@ def _final_layers():
             continue                       # its parts go behind the legs, above the chains
         elif row[0] == "chain_L":
             out.extend(SKIRT_BACK_PARTS)
+            out.append(row)
+        elif row[0] in ACC_PARTS:
+            out.extend(ACC_PARTS[row[0]])
             out.append(row)
         elif g is None:
             out.append(row)
@@ -216,6 +227,43 @@ SKIRT_SEEDS = {
                      (651, 3674), (592, 3667), (1436, 3556)],
     "skirt_back_L": [(2068, 3208), (2108, 3505), (2036, 3294), (1986, 3202), (2347, 3648), (1945, 3603),
                      (2082, 3629), (2163, 3657), (1898, 3675)],
+}
+
+# accessories: the part they belong to, a polygon round each (the part's pixels outside it seed the part), seed
+# points on the accessory and, for the gold ones, every warm gold pixel inside the polygon as seed too (the
+# garter's bow knot is thin gold loops round the band, which stays garter inside them: seeds on it)
+ACC = {
+    "anklebow_R": dict(parts=("shoe_R",), poly=[(960, 6780), (1130, 6780), (1190, 6845), (1190, 6915), (1175, 6940),
+                                            (1175, 7275), (1060, 7280), (960, 7150)],
+                       seeds=[(1050, 6824), (1071, 6846), (1100, 6860), (1160, 6880), (993, 7031), (1014, 7060),
+                              (1093, 7160), (1114, 7081), (1129, 6974), (1093, 6996)]),
+    "anklebow_L": dict(parts=("shoe_L",), poly=[(1930, 6780), (1760, 6780), (1705, 6845), (1705, 6915), (1720, 6940),
+                                            (1720, 7275), (1840, 7280), (1935, 7150)],
+                       seeds=[(1811, 6846), (1840, 6824), (1760, 6860), (1740, 6875), (1883, 7017), (1886, 7100),
+                              (1826, 7160), (1797, 7081), (1769, 6996)]),
+    # the toe ornaments' outline and the light ringing round it reach onto the instep skin (the calf)
+    "toe_R": dict(parts=("shoe_R",), poly=[(1170, 7370), (1395, 7370), (1395, 7498), (1170, 7498)], gold=True,
+                  grow_into=("calf_R",), grow_dark=2, halo=2,
+                  seeds=[(1280, 7440), (1281, 7400), (1284, 7470), (1201, 7444), (1215, 7461), (1355, 7440),
+                         (1340, 7461)]),
+    "toe_L": dict(parts=("shoe_L",), poly=[(1515, 7370), (1730, 7370), (1730, 7498), (1515, 7498)], gold=True,
+                  grow_into=("calf_L",), grow_dark=2, halo=2,
+                  seeds=[(1619, 7442), (1619, 7402), (1617, 7477), (1542, 7444), (1563, 7465), (1700, 7440),
+                         (1679, 7465)]),
+    # the knot, the chain and the star pendant (the star's side points and outline were taken by the thigh,
+    # being skin-pale: taken from it too); gold seeds only on the band (above the frill's hem, whose pinkish
+    # outline passes the gold test) and down the chain; the drawn outline round the star joins the charm
+    "garter_charm": dict(parts=("garter", "leg_R"), gold=True, grow_dark=3, halo=1,
+                         poly=[(1115, 3590), (1275, 3590), (1275, 3700), (1222, 3700), (1222, 3738), (1262, 3738),
+                               (1262, 3832), (1150, 3832), (1150, 3738), (1186, 3738), (1186, 3700), (1115, 3700)],
+                         gold_poly=[(1115, 3590), (1275, 3590), (1275, 3700), (1218, 3700), (1218, 3832),
+                                    (1188, 3832), (1188, 3700), (1115, 3700)],
+                         seeds=[(1191, 3605), (1200, 3690), (1203, 3740), (1205, 3785), (1185, 3775), (1225, 3775),
+                                (1205, 3810), (1205, 3755), (1160, 3636), (1130, 3665), (1160, 3670), (1235, 3627),
+                                (1260, 3650), (1245, 3659)],
+                         base=[(1150, 3650), (1240, 3642), (1157, 3687), (1234, 3687), (1135, 3620), (1260, 3612),
+                               # the left loop's shadow on the ruffle
+                               (1124, 3680), (1130, 3684), (1142, 3683), (1152, 3678), (1162, 3672)]),
 }
 
 # ---------------------------------------------------------------- polygons
@@ -622,6 +670,97 @@ def skirt_split(skirt, U):
     return {k: skirt & (ws == j + 1) for j, k in enumerate(keys)}
 
 
+def acc_mask(part, U, sp, grow=None):
+    """An accessory's pixels, out of the pixels of the part(s) it was drawn with: a marker watershed on the
+    line art inside a box round its polygon - the part's pixels outside the polygon (and the `base` points)
+    seed the part, the seed points (and the warm gold pixels for gold accessories) seed the accessory, so the
+    cut runs along the accessory's drawn outline. `grow_dark`: then take the darker-than-around outline
+    pixels next to it, up to n px, out of `grow` (default: the part) -- the outline's outer, anti-aliased
+    edge would otherwise stay on the part underneath as a faint ghost of the accessory."""
+    from skimage.segmentation import watershed
+    pts = np.array(sp["poly"])
+    x0, y0 = max(pts[:, 0].min() - 40, 0), max(pts[:, 1].min() - 40, 0)
+    x1, y1 = min(pts[:, 0].max() + 41, W), min(pts[:, 1].max() + 41, H)
+    sub = part[y0:y1, x0:x1]
+    P = np.zeros(sub.shape, np.uint8)
+    cv2.fillPoly(P, [(pts - [x0, y0]).astype(np.int32)], 1)
+    P = P.astype(bool)
+    u = U[y0:y1, x0:x1]
+    us = cv2.GaussianBlur(u, (0, 0), 1.2)
+    gx = cv2.Sobel(us, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(us, cv2.CV_32F, 0, 1, ksize=3)
+    elev = np.sqrt((gx ** 2 + gy ** 2).sum(2))
+    mk = np.zeros(sub.shape, np.int32)
+    mk[sub & ~P] = 1
+    for x, y in sp.get("base", []):
+        cv2.circle(mk, (x - x0, y - y0), 4, 1, -1)
+    if sp.get("gold"):
+        gp = np.zeros(sub.shape, np.uint8)
+        cv2.fillPoly(gp, [(np.array(sp.get("gold_poly", sp["poly"])) - [x0, y0]).astype(np.int32)], 1)
+        mk[gp.astype(bool) & (u[..., 0] - u[..., 2] > 0.05) & (u[..., 1] - u[..., 2] > -0.01)] = 2
+    for x, y in sp["seeds"]:
+        cv2.circle(mk, (x - x0, y - y0), 4, 2, -1)
+    mk[~sub] = 0
+    ws = watershed(elev, mk, mask=sub)
+    acc = sub & (ws == 2) & P
+    if sp.get("grow_dark"):
+        lum = u @ np.array([0.299, 0.587, 0.114], np.float32)
+        gsub = sub if grow is None else grow[y0:y1, x0:x1]
+        dark = gsub & P & (lum < cv2.blur(lum, (9, 9)) - 0.03)
+        for _ in range(sp["grow_dark"]):
+            acc |= cv2.dilate(acc.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & dark
+    if sp.get("halo"):
+        # the upscaler's light ringing just outside the outline (or a faint dark edge): pixels that differ
+        # from the part's own colour a little way off (its pixels 4+ px from the accessory, 15 px average),
+        # up to n px -- left on the part, it shows as a dotted ghost of the accessory when that is moved
+        lum = u @ np.array([0.299, 0.587, 0.114], np.float32)
+        gsub = sub if grow is None else grow[y0:y1, x0:x1]
+        far = gsub & (cv2.distanceTransform((~acc).astype(np.uint8), cv2.DIST_L2, 3) > 4)
+        wsum = cv2.blur(far.astype(np.float32), (15, 15))
+        ref = cv2.blur(lum * far, (15, 15)) / np.maximum(wsum, 1e-3)
+        off = gsub & P & (wsum > 0.05) & (np.abs(lum - ref) > 0.012)
+        for _ in range(sp["halo"]):
+            acc |= cv2.dilate(acc.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & off
+    m = np.zeros(part.shape, bool)
+    m[y0:y1, x0:x1] = acc
+    return m
+
+
+def frill_outline_to_sock(final):
+    """The ankle frill's own dark outline (outside the SAM frill mask) went to the shoe, which takes all of the
+    foot zone that is not frill or skin; once the frill can be hidden it would stay floating there. In the
+    frill's rows, shoe pixels outside the leg's outline (the calf's row span just above and below the frill,
+    joined straight across) and within 4 px of the frill go to the frill."""
+    for s_ in "LR":
+        sock = final == IDX["sock_" + s_]
+        calf = final == IDX["calf_" + s_]
+        shoe = final == IDX["shoe_" + s_]
+        rows = np.nonzero(sock.sum(1) >= 30)[0]
+        fy0, fy1 = rows.min(), rows.max()
+
+        def span(ys):
+            r = [np.nonzero(calf[y])[0] for y in ys]
+            r = [v for v in r if len(v)]
+            return np.median([v.min() for v in r]), np.median([v.max() for v in r])
+        lt, ht = span(range(fy0 - 14, fy0 - 3))
+        lb, hb = span(range(fy1 + 4, fy1 + 15))
+        near = cv2.dilate(sock.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+        xs = np.arange(W)
+        for y in range(fy0 - 40, fy1 + 1):      # (the ruffle's top rises above its full-width rows)
+            f = min(max((y - fy0) / max(fy1 - fy0, 1), 0), 1)
+            lo, hi = lt + (lb - lt) * f, ht + (hb - ht) * f
+            m = shoe[y] & near[y] & ((xs < lo - 2) | (xs > hi + 2))
+            final[y, m] = IDX["sock_" + s_]
+        # bits of that outline cut off from the shoe go along
+        n, cc, st, _ = cv2.connectedComponentsWithStats((final == IDX["shoe_" + s_]).astype(np.uint8), connectivity=8)
+        if n > 2:
+            big = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+            sock_n = cv2.dilate((final == IDX["sock_" + s_]).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+            for i in range(1, n):
+                if i != big and st[i, cv2.CC_STAT_AREA] < 200 and (sock_n & (cc == i)).any():
+                    final[cc == i] = IDX["sock_" + s_]
+
+
 def nearest_label(label, where, allowed):
     """For pixels in `where`, the nearest label among `allowed` (by distance transform)."""
     best = np.zeros_like(label)
@@ -924,6 +1063,36 @@ def main():
             continue
         elif k not in HAIR_GROUP:
             final[label == BIDX[k]] = IDX[k]
+    for k, sp in ACC.items():          # small accessories off the parts they were drawn with
+        final[acc_mask(np.isin(label, [BIDX[p] for p in sp["parts"]]), U, sp,
+                       np.isin(label, [BIDX[p] for p in sp["parts"] + sp.get("grow_into", ())]))] = IDX[k]
+    # what the split cut off the parts the accessories were drawn with: specks along an accessory's outline
+    # (< 30 px) go to it; bigger pieces (< 2000 px) to the other part they touch most -- the frill's outline
+    # above the ankle bow was in the shoe, a bit of thigh beside the charm's stem in the garter; a hole
+    # inside a loop (the part seen through it, touching nothing else) stays
+    acc_ids = {IDX[k] for k in ACC}
+    for h in sorted({p for sp in ACC.values() for p in sp["parts"] + sp.get("grow_into", ())}):
+        n, cc, st, _ = cv2.connectedComponentsWithStats((final == IDX[h]).astype(np.uint8), connectivity=8)
+        big = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA])) if n > 1 else 0
+        for i in range(1, n):
+            x, y, w, hh, a = st[i]
+            if i == big or a >= 2000:
+                continue
+            y0_, x0_ = max(y - 1, 0), max(x - 1, 0)
+            sub = final[y0_:y + hh + 1, x0_:x + w + 1]
+            piece = cc[y0_:y + hh + 1, x0_:x + w + 1] == i
+            ring = cv2.dilate(piece.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~piece
+            v, c = np.unique(sub[ring], return_counts=True)
+            touch = dict(zip(v.tolist(), c.tolist()))
+            accs = [t for t in touch if t in acc_ids]
+            others = {t: c_ for t, c_ in touch.items() if t not in acc_ids and t != 0}
+            if not accs:
+                continue
+            if a < 30:
+                sub[piece] = max(accs, key=touch.get)
+            elif others:
+                sub[piece] = max(others, key=others.get)
+    frill_outline_to_sock(final)
     behind = np.zeros((H, W), np.uint8)
     # the borders between hair groups (front / side_L / side_R / back) come from polygons and
     # SAM masks: move them onto the drawn strand lines nearby as well
