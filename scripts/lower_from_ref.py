@@ -27,6 +27,13 @@ do the frill's four curls that hang below it (FRILL_HEM) and the garter's charm:
               original is kept only down to TH[0] and the reference takes over by TH[1]: the step-8 rows
               in between were drawn near-white (a pale band below the garter). The original garter charm
               is kept (the reference's smaller one under it is inpainted away)
+  9e shape    the legs' silhouette: the reference's thighs taper fast below the garter and then run on as
+              straight cylinders to the knee, its inner calves are straight. Between SH_Y0 and the knee the
+              outer thigh lines are pulled 75 % of the way out to the straight garter-knee line plus a
+              convex bulge (up to 4 px), the inner calves bulge 4 px into the gap (SH_CALF_ROWS). Each leg's
+              row span is stretched onto its new span, outline and shading moving with it, and laid over the
+              frame (legs only grow, nothing behind them is uncovered). Inner thigh edges, knees, ankles and
+              feet stay
 
 No model is used: the result depends only on the two pictures.
 
@@ -56,6 +63,11 @@ KNOTS = (
     (735, 735, "f"), (917, 822, "e"), (971, 959, "f"),         # right chain, train edge, frame edge
 )
 CHARM = (1248, 1300, 380, 430)              # the garter charm below the garter (rows, columns)
+# 9e leg shape: rows reshaped (the junction above, the feet below stay), the knee (narrowest row), how far
+# the outer thigh line is pulled towards the straight junction-knee line, its extra convex bulge, the inner
+# calf bulge (px) and its rows
+SH_Y0, SH_Y1, SH_KNEE = 1290, 2230, 1690
+SH_PULL, SH_THIGH, SH_CALF, SH_CALF_ROWS = 0.75, 4.0, 4.0, (1740, 2160)
 
 
 def ss(t):
@@ -212,6 +224,77 @@ def charm(a):
     return m
 
 
+# ------------------------------------------------------------------ 9e
+def leg_edges(a):
+    """Per row (SH_Y0 - 40 .. SH_Y1 + 40): outer_R, inner_R, inner_L, outer_L of the skin run holding each
+    leg's centre line, followed from row to row (the train's pink trims beside the legs are never taken for
+    leg), Gaussian-smoothed along y (sigma 6), widened by the outline (3 px). NaN elsewhere."""
+    R, B = a[..., 0].astype(np.float32), a[..., 2].astype(np.float32)
+    skin = np.zeros(a.shape[:2], np.uint8)
+    y0, y1 = SH_Y0 - 40, SH_Y1 + 40
+    skin[y0:y1, 300:700] = ((R - B > 4) & (R > 200))[y0:y1, 300:700]
+    m = cv2.morphologyEx(skin, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    e = np.full((a.shape[0], 4), np.nan)
+    cR, cL = 420.0, 540.0
+    for y in range(y0, y1):
+        d = np.diff(np.concatenate(([0], m[y].astype(np.int8), [0])))
+        a_, b_ = np.nonzero(d == 1)[0], np.nonzero(d == -1)[0] - 1
+        got = []
+        for c in (cR, cL):
+            k = np.nonzero((a_ <= c) & (b_ >= c))[0]
+            got.append((a_[k[0]], b_[k[0]]) if len(k) else None)
+        if got[0] and got[1] and got[0] != got[1]:
+            e[y] = (got[0][0], got[0][1], got[1][0], got[1][1])
+            cR, cL = (e[y, 0] + e[y, 1]) / 2, (e[y, 2] + e[y, 3]) / 2
+    idx = np.arange(a.shape[0])
+    k = np.exp(-0.5 * (np.arange(-18, 19) / 6.0) ** 2)
+    k /= k.sum()
+    for i in range(4):
+        ok = ~np.isnan(e[:, i])
+        f = np.interp(idx, idx[ok], e[ok, i])
+        e[y0:y1, i] = np.convolve(np.pad(f, 18, mode="edge"), k, mode="valid")[y0:y1]
+    e[:, 0] -= 3
+    e[:, 1] += 3
+    e[:, 2] -= 3
+    e[:, 3] += 3
+    return e
+
+
+def reshape_legs(a):
+    """9e: a more natural silhouette for the reference's legs, which taper fast below the junction and then
+    run on as straight cylinders to the knee, with straight inner calves. Only outward moves, so nothing
+    behind is uncovered: the outer thigh line is pulled towards the straight junction-knee line (SH_PULL)
+    plus a convex bulge (SH_THIGH px), the inner calves bulge towards the gap (SH_CALF px). Each leg's row
+    span is stretched linearly onto its new span (outline and shading move with it) and laid over the
+    frame. The thighs' inner edges, the knees, ankles and feet stay. a: float HxWx3."""
+    H_, W_ = a.shape[:2]
+    E = leg_edges(a)
+    y = np.arange(H_, dtype=np.float32)
+    t = np.clip((y - SH_Y0) / (SH_KNEE - SH_Y0), 0, 1)
+    on = ((y >= SH_Y0) & (y < SH_KNEE)).astype(np.float32)
+    Tg = E.copy()
+    for col, sgn in ((0, -1), (3, 1)):
+        line = E[SH_Y0, col] + (E[SH_KNEE, col] - E[SH_Y0, col]) * t
+        d = np.maximum(SH_PULL * sgn * (line - E[:, col]) + SH_THIGH * np.clip(np.sin(np.pi * t), 0, 1) ** 1.2, 0)
+        Tg[:, col] = E[:, col] + sgn * np.nan_to_num(d) * on
+    c0, c1 = SH_CALF_ROWS
+    tc = np.clip((y - c0) / (c1 - c0), 0, 1)
+    dI = SH_CALF * np.clip(np.sin(np.pi * tc ** 0.85), 0, 1) ** 1.5 * ((y >= c0) & (y <= c1))
+    Tg[:, 1] = E[:, 1] + dI
+    Tg[:, 2] = E[:, 2] - dI
+    mapx = np.tile(np.arange(W_, dtype=np.float32), (H_, 1))
+    alpha = np.zeros((H_, W_), np.float32)
+    xs = np.arange(W_, dtype=np.float32)
+    for r in range(SH_Y0, SH_Y1):
+        for so, si, to, ti in ((E[r, 0], E[r, 1], Tg[r, 0], Tg[r, 1]), (E[r, 2], E[r, 3], Tg[r, 2], Tg[r, 3])):
+            inside = (xs >= to - 1) & (xs <= ti + 1)
+            mapx[r, inside] = so + (xs[inside] - to) * (si - so) / (ti - to)
+            alpha[r] = np.maximum(alpha[r], np.clip(xs - to + 0.5, 0, 1) * np.clip(ti - xs + 0.5, 0, 1))
+    mapy = np.repeat(y[:, None], W_, 1)
+    warped = cv2.remap(a, mapx, mapy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    return warped * alpha[..., None] + a * (1 - alpha[..., None])
+
+
 # ------------------------------------------------------------------ 9
 def compose(cur, ref_rgba, save=lambda n, a: None):
     """cur: the step-8 frame (uint8 2280x960x3); ref_rgba: the reference (uint8 RGBA). Returns the
@@ -241,6 +324,7 @@ def compose(cur, ref_rgba, save=lambda n, a: None):
     ch = cv2.GaussianBlur(ch, (0, 0), 0.7)
     keep = np.maximum.reduce([k, frill_keep(), ch])[..., None]
     out = rgb * (1 - keep) + c * keep                          # 9d
+    out = reshape_legs(out)                                     # 9e
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 
 
