@@ -11,7 +11,7 @@ crossed over the instep. Its legs are longer than the ones drawn in steps 1-8, s
 2640 rows.
 
 The bust stays as it is (rows above 1262 of the step-8 frame, which are source/01 down to 1254), and so
-do the frill's four curls that hang below it (FRILL_HEM), the garter's charm and the thighs above JL:
+do the frill's four curls that hang below it (FRILL_HEM) and the garter's charm:
 
   9a place    the reference into the frame by the transform above, its lower body moved up DY = 18 px
               (its garter sits that much lower than the bust's), premultiplied Lanczos (colour clamped
@@ -20,11 +20,13 @@ do the frill's four curls that hang below it (FRILL_HEM), the garter's charm and
               pulled in to the bust's silhouette (x 115 / 822) and the thighs onto the step-8 thighs;
               the pull fades out by row Y_EDGE (edges) / Y_LEG (thighs). The chains' columns and the
               frame edges stay put (the train's widest flares, 6-11 px past the frame, are pressed in)
-  9c colour   the thighs' low-frequency colour matched to the step-8 thighs just above JL (per-column
-              gain), fading back to the reference's own colour over 320 rows
-  9d join     over the flat background; the step-8 frame kept above YC (cross-fade over 20 rows), in the
-              curls (their columns from YC - 12 down to their lower edge), the thighs (to JL - 16, fade
-              24 rows) and the garter charm
+  9c colour   the thighs' low-frequency colour matched to source/01's own thighs in rows YO (per-column
+              gain), fading back to the reference's own colour by Y_COL
+  9d join     over the flat background; the step-8 frame kept above YC (cross-fade over 20 rows) and in
+              the curls (their columns from YC - 12 down to their lower edge). On the thighs' skin the
+              original is kept only down to TH[0] and the reference takes over by TH[1]: the step-8 rows
+              in between were drawn near-white (a pale band below the garter). The original garter charm
+              is kept (the reference's smaller one under it is inpainted away)
 
 No model is used: the result depends only on the two pictures.
 
@@ -40,7 +42,10 @@ T = np.array((199, 201, 240), np.float32)   # background
 S_, TX, TY = 1.0603463756400862, -40.0267774, -80.2266954
 DY = -18.0
 YC = 1262                                   # first row taken from the reference
-JL = 1300                                   # the thighs: step 8 above (garter charm), reference below
+JL = 1300                                   # the thighs sit on the step-8 thighs down to here
+TH = (1246, 1262)                           # thigh skin: the original above TH[0], the reference below TH[1]
+YO = (1236, 1256)                           # original thigh rows the reference's thigh colour is matched to
+Y_COL = 1462                                # ... the match fades out by here
 Y_EDGE = 1460                               # the train's outer edges are the reference's own by here
 Y_LEG = 1700                                # the thighs are the reference's own by here
 # the horizontal fit: reference x (source knots) -> frame x at the junction; "f" fixed, "e" outer edge
@@ -50,7 +55,7 @@ KNOTS = (
     (346, 337, "l"), (477, 474, "l"), (496, 481, "l"), (628, 604, "l"),   # thighs (outer, inner) x2
     (735, 735, "f"), (917, 822, "e"), (971, 959, "f"),         # right chain, train edge, frame edge
 )
-CHARM = (1240, 1300, 385, 428)              # the garter charm (rows, columns)
+CHARM = (1248, 1300, 380, 430)              # the garter charm below the garter (rows, columns)
 
 
 def ss(t):
@@ -167,22 +172,21 @@ def skin_mask(a, y0, y1, x0=300, x1=680):
     return m
 
 
-def match_legs(rgb, cur, legs_cur, band=(JL - 26, JL - 4), y_end=JL + 320):
-    """9c: per-column colour gain that makes the reference's thighs just below JL look like the step-8
-    thighs just above it, fading out by y_end."""
+def match_legs(rgb, cur, legs_cur, band=YO, y0=YC, y_end=Y_COL):
+    """9c: per-column colour gain that makes the reference's thighs look like the original's thighs in the
+    rows `band` (source/01's own pixels, above the generated step-8 rows), full above y0 and fading out
+    by y_end."""
     c = np.zeros_like(rgb)
     c[:cur.shape[0]] = cur
     lo = np.zeros(rgb.shape[:2], bool)
-    lo[:cur.shape[0]] = legs_cur
-    lo[:band[0]] = False
-    lo[band[1]:] = False
-    lo = cv2.erode(lo.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
-    lr_ = cv2.erode(skin_mask(rgb, *band).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    lo[:cur.shape[0]] = legs_cur & skin_mask(c, *band)[:cur.shape[0]]
+    lo = cv2.erode(lo.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    lr_ = cv2.erode(skin_mask(rgb, *band).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     gain = np.ones((W, 3), np.float32)
     have = np.zeros(W, bool)
     for x in range(W):
         o, r = lo[:, x], lr_[:, x]
-        if o.sum() > 6 and r.sum() > 6:
+        if o.sum() > 4 and r.sum() > 4:
             gain[x] = c[o, x].mean(0) / np.maximum(rgb[r, x].mean(0), 1)
             have[x] = True
     xs = np.arange(W)
@@ -190,10 +194,22 @@ def match_legs(rgb, cur, legs_cur, band=(JL - 26, JL - 4), y_end=JL + 320):
         gain[:, ch] = np.interp(xs, xs[have], gain[have, ch])
     gain = cv2.GaussianBlur(gain[None], (0, 0), 8)[0]
     y = np.arange(H, dtype=np.float32)
-    d = 1 - ss((y - JL) / (y_end - JL))
+    d = 1 - ss((y - y0) / (y_end - y0))
     m = cv2.dilate(skin_mask(rgb, band[0], y_end + 20).astype(np.uint8), np.ones((5, 5), np.uint8))
     m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2.0)
     return rgb * (1 + (gain[None] - 1) * (d[:, None, None] * m[..., None]))
+
+
+def charm(a):
+    """The garter charm in the CHARM box: what is not skin, pale skin included (the step-8 rows round the
+    charm's lower half were drawn near-white): bool HxW."""
+    y0, y1, x0, x1 = CHARM
+    b = a[y0:y1, x0:x1].astype(np.float32)
+    lum = b @ np.array([0.299, 0.587, 0.114], np.float32)
+    skin = (b[..., 0] - b[..., 2] > -4) & (b[..., 0] > 225) & (lum > 215)
+    m = np.zeros((H, W), bool)
+    m[y0:y1, x0:x1] = ~skin
+    return m
 
 
 # ------------------------------------------------------------------ 9
@@ -207,14 +223,23 @@ def compose(cur, ref_rgba, save=lambda n, a: None):
     rgb = match_legs(rgb, cur, legs)                          # 9c
     c = np.tile(T, (H, W, 1))
     c[:cur.shape[0]] = cur
-    k = (1 - np.clip((np.arange(H, dtype=np.float32) - YC) / 20.0, 0, 1))[:, None] * np.ones((1, W), np.float32)
-    lg = np.zeros((H, W), np.float32)
-    lg[:cur.shape[0]] = legs
-    lg = cv2.GaussianBlur(lg, (0, 0), 1.0) * (1 - np.clip((np.arange(H) - (JL - 16)) / 24.0, 0, 1))[:, None]
-    ch = np.zeros((H, W), np.float32)
-    y0, y1, x0, x1 = CHARM
-    ch[y0:y1, x0:x1] = 1
-    keep = np.maximum.reduce([k, frill_keep(), lg, ch])[..., None]
+    # the reference's own (smaller) garter charm goes: the original's charm is kept over it
+    rc = cv2.dilate(charm(rgb).astype(np.uint8), np.ones((5, 5), np.uint8))
+    rgb = cv2.inpaint(np.clip(rgb + 0.5, 0, 255).astype(np.uint8), rc, 5, cv2.INPAINT_TELEA).astype(np.float32)
+    y = np.arange(H, dtype=np.float32)
+    k = (1 - np.clip((y - YC) / 20.0, 0, 1))[:, None] * np.ones((1, W), np.float32)
+    # thigh skin: the step-8 rows between the original and the reference were drawn pale (a whitish band
+    # below the garter) -> the original's skin down to TH[0], the colour-matched reference from TH[1]
+    sk = np.zeros((H, W), bool)
+    sk[:cur.shape[0]] = legs
+    sk &= skin_mask(c, TH[0] - 12, YC + 24)
+    sk = cv2.GaussianBlur(cv2.erode(sk.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32),
+                          (0, 0), 1.5)
+    kt = np.clip((TH[1] - y) / (TH[1] - TH[0]), 0, 1)[:, None]
+    k = k * (1 - sk) + np.minimum(k, kt) * sk
+    ch = cv2.dilate(charm(c).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32)
+    ch = cv2.GaussianBlur(ch, (0, 0), 0.7)
+    keep = np.maximum.reduce([k, frill_keep(), ch])[..., None]
     out = rgb * (1 - keep) + c * keep                          # 9d
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 

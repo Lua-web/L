@@ -429,7 +429,7 @@
   "en": "Shoe_L",
   "group": "다리",
   "index": 54,
-  "pixels": 153161
+  "pixels": 153172
  },
  {
   "key": "shoe_R",
@@ -437,7 +437,7 @@
   "en": "Shoe_R",
   "group": "다리",
   "index": 55,
-  "pixels": 153553
+  "pixels": 153556
  },
  {
   "key": "sock_L",
@@ -445,7 +445,7 @@
   "en": "AnkleFrill_L",
   "group": "다리",
   "index": 56,
-  "pixels": 33960
+  "pixels": 33962
  },
  {
   "key": "sock_R",
@@ -453,7 +453,7 @@
   "en": "AnkleFrill_R",
   "group": "다리",
   "index": 57,
-  "pixels": 33856
+  "pixels": 33855
  },
  {
   "key": "garter",
@@ -461,7 +461,7 @@
   "en": "Acc_Garter",
   "group": "다리",
   "index": 58,
-  "pixels": 76223
+  "pixels": 76218
  },
  {
   "key": "leg_L",
@@ -469,7 +469,7 @@
   "en": "Thigh_L",
   "group": "다리",
   "index": 59,
-  "pixels": 520003
+  "pixels": 520225
  },
  {
   "key": "leg_R",
@@ -477,7 +477,7 @@
   "en": "Thigh_R",
   "group": "다리",
   "index": 60,
-  "pixels": 541377
+  "pixels": 542135
  },
  {
   "key": "calf_L",
@@ -485,7 +485,7 @@
   "en": "Calf_L",
   "group": "다리",
   "index": 61,
-  "pixels": 512471
+  "pixels": 512443
  },
  {
   "key": "calf_R",
@@ -493,7 +493,7 @@
   "en": "Calf_R",
   "group": "다리",
   "index": 62,
-  "pixels": 512081
+  "pixels": 512070
  },
  {
   "key": "skirt_train",
@@ -501,7 +501,7 @@
   "en": "Skirt_Train",
   "group": "스커트_뒤",
   "index": 63,
-  "pixels": 4912415
+  "pixels": 4911464
  },
  {
   "key": "back_top",
