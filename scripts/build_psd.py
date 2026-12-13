@@ -59,7 +59,7 @@ DILATE_EXT = {  # extent = own pixels dilated by n px (inside upper layers)
 # thin line art / small accessories get no underpaint
 NO_UNDER = {"brow_L", "brow_R", "crease_L", "crease_R", "lashup_L", "lashup_R", "lashlow_L", "lashlow_R",
             "hilite_L", "hilite_R", "mouth", "earring_L", "earring_R", "moonpin", "ahoge", "neckbow", "waistbow",
-            "cuff_L", "cuff_R"}
+            "cuff_L", "cuff_R", "chain_L", "chain_R"}
 HAIR = set(HAIR_KEYS)
 for _k in HAIR:                       # strand parts reach this far under the parts above them
     if _k.startswith("bangs_"):
@@ -176,6 +176,20 @@ def main():
     back_fill = propagate(C, keep[lab_].astype(np.float32))
     del lab_
 
+    # under the gold chains (each chain + 2 px): the outer sheer layer where the chain lies on it (the outer
+    # layer's pixels with the chain's width bridged and enclosed holes filled, so a charm across the outer
+    # layer's edge does not make it bulge), the lining of that side everywhere else
+    from scipy import ndimage as ndi
+    under_chain = {}
+    for s_ in "LR":
+        cpx = cv2.dilate((label == IDX["chain_" + s_]).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+        out_ = cv2.morphologyEx((label == IDX["skirt_train_out_" + s_]).astype(np.uint8), cv2.MORPH_CLOSE,
+                                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31))).astype(bool)
+        out_ = ndi.binary_fill_holes(out_)
+        under_chain["skirt_train_out_" + s_] = cpx & out_
+        under_chain["skirt_train_in_" + s_] = cpx & ~out_
+    chain_any = np.isin(label, [IDX["chain_L"], IDX["chain_R"]])
+
     layers = {}   # key -> (rgba float32 HxWx4 crop, (x0,y0))
     report = {}
     for k, ko, en, grp in LAYERS:
@@ -201,10 +215,15 @@ def main():
             ext |= arm_mask(k[-1])
         if k in back_cell:
             ext |= back_cell[k]
-        if k == "skirt_train":
-            # behind the legs: rows where the train shows on both sides of a leg are bridged
+        if k.startswith("skirt_train_in_"):
+            # the lining behind the legs: rows where it shows on both sides of a leg are bridged
             ext |= cv2.morphologyEx(core.astype(np.uint8), cv2.MORPH_CLOSE,
                                     np.ones((1, 401), np.uint8)).astype(bool) & poly_mask("train_zone")
+            # and it goes on under its side's outer sheer layer (up to 120 px), which can swing over it
+            ext |= cv2.dilate(core.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (241, 241))
+                              ).astype(bool) & ((label == IDX["skirt_train_out_" + k[-1]]) | chain_any)
+        if k in under_chain:
+            ext |= under_chain[k]
         if k in DILATE_EXT and DILATE_EXT[k] > 0:
             n = DILATE_EXT[k]
             ext |= cv2.dilate(core.astype(np.uint8),
@@ -282,7 +301,7 @@ def main():
             feather = np.clip(cv2.GaussianBlur((c_under | c_core).astype(np.float32), (0, 0), 0.8) * 2, 0, 1)
             if k == "mouthinner":
                 rgba[..., 3][c_under] = feather[c_under]
-            elif k == "skirt_train":
+            elif k.startswith("skirt_train_"):
                 # sheer fabric: the hidden part keeps the train's own (see-through) opacity
                 at = propagate(np.repeat(A[sl][..., None], 3, 2), (c_core & (A[sl] > 0.05)).astype(np.float32))[..., 0]
                 rgba[..., 3][c_under] = (np.clip(at, 0, 1) * solid[sl] * feather)[c_under]
@@ -452,7 +471,8 @@ def make_previews(layers, comp, label, out_dir, hidden, tag="v3"):
                                               "ahoge"} | {k for k in HAIR if k.startswith(("bangs_", "side_"))}))),
         ("의상·소매 숨김", small_img(render({"cuff_L", "band_L", "sleeve_L", "cuff_R", "band_R", "sleeve_R",
                                        "waistbow", "frill_up", "top", "skirt_front", "skirt_back", "garter",
-                                       "neckbow", "choker", "skirt_train", "sock_L", "sock_R", "shoe_L", "shoe_R"}
+                                       "neckbow", "choker", "sock_L", "sock_R", "shoe_L", "shoe_R", "chain_L", "chain_R"}
+                                      | {k for k, *_ in LAYERS if k.startswith("skirt_train_")}
                                       | {k for k in HAIR if k.startswith("side_")}))),
         ("몸·팔·다리 아래 뒷머리만", small_img(render({k for k, *_ in LAYERS if not k.startswith("back_")}))),
     ]
