@@ -320,7 +320,7 @@ bash scripts/run_all.sh             # 1~6단계 전체 → output/v4/  (CPU 기�
 ```
 
 `run_all.sh`는 0단계 결과(`source/05_...png`)와 상반신 결과(`output/v3/`의 업스케일·컷아웃)를 입력으로 쓴다. 0단계를 다시
-그리려면 모델을 받아 따로 실행한다(CPU 4코어 기준 약 25분. 사용한 버전: torch 2.15.0+cpu, diffusers 0.43.0,
+그리려면 모델을 받아 따로 실행한다(CPU 4코어 기준 약 22분. 사용한 버전: torch 2.15.0+cpu, diffusers 0.43.0,
 transformers 5.27.1 — 같은 시드·같은 버전이면 같은 그림):
 
 ```bash
