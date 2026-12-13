@@ -27,7 +27,8 @@ redrawn here on top of the step-8 frame:
                    model's pixels (anti-aliased), round them the background stays flat
   9g train lift    the faintest sheer parts inside the tiers are lifted towards pale white-lavender so
                    the cut-out's background flood stops at the train's edge; outside the tiers (off the
-                   legs' outline) everything is background again
+                   legs' outline) everything is background again. Last, the four curls the bust's frill
+                   turns down below the train's first row (FRILL_HEM) are put back from step 8 on top
 
 usage (step 9 alone, from a saved step-8 frame):
   python3 lower_restyle.py MODEL_DIR SOURCE.jpg STEP8.png OUT.png [WORK_DIR]
@@ -188,11 +189,11 @@ TIERS = (
     # name     a_top a_bot b_top b_bot   ya    yb   sag  n  amp  colour           alpha edges seed
     ("back",    262, 250, 700, 712, 1800, 1800,  55,  9, 0.9, (150, 140, 228), 0.92, "",  11),
     ("L0",      122,  62, 372, 396, 2095, 1790,   0,  6, 1.0, (176, 164, 240), 0.75, "a", 12),
-    ("R0",      586, 548, 826, 898, 1785, 2085,   0,  6, 1.0, (176, 164, 240), 0.75, "b", 13),
+    ("R0",      586, 548, 821, 898, 1785, 2085,   0,  6, 1.0, (176, 164, 240), 0.75, "b", 13),
     ("L1",      118,  80, 368, 392, 1995, 1690,   0,  5, 1.0, (204, 196, 250), 0.55, "a", 14),
-    ("R1",      590, 552, 830, 880, 1700, 1985,   0,  5, 1.0, (204, 196, 250), 0.55, "b", 15),
+    ("R1",      590, 552, 822, 880, 1700, 1985,   0,  5, 1.0, (204, 196, 250), 0.55, "b", 15),
     ("L2",      114,  98, 362, 384, 1880, 1575,   0,  4, 0.9, (238, 234, 254), 0.40, "a", 16),
-    ("R2",      596, 560, 834, 862, 1590, 1875,   0,  4, 0.9, (238, 234, 254), 0.40, "b", 17),
+    ("R2",      596, 560, 823, 862, 1590, 1875,   0,  4, 0.9, (238, 234, 254), 0.40, "b", 17),
 )
 GOLD = np.array((222, 188, 116), np.float32)
 GOLD_HI = np.array((250, 230, 160), np.float32)
@@ -457,9 +458,12 @@ def train_details(img, geoms, legs):
         for e, xe in (("a", g["xa"]), ("b", g["xb"])):
             if e in g["edges"]:
                 ycor = int(g["yt"][0] if e == "a" else g["yt"][-1])
-                ys_ = np.arange(YT + 30, ycor - 1)
+                # from the train's first row: the frill's curls (put back last) cover its top, and
+                # without it the faint top of the side edge is lost to the cut-out
+                ys_ = np.arange(YT - 10, ycor - 1)
                 sgn = 1 if e == "a" else -1
-                paint(im, aa_line(np.stack([xe[ys_] + sgn * 1.2, ys_], 1), 1.3), WHITE, vis * 0.7)
+                fade = np.clip((np.arange(H) - (YT - 12)) / 6.0, 0, 1)[:, None]
+                paint(im, aa_line(np.stack([xe[ys_] + sgn * 1.2, ys_], 1), 1.3), WHITE, vis * 0.7 * fade)
     for x0, y0, x1, y1, sag, at in CHAINS:
         xs, ys = chain_path(x0, y0, x1, y1, sag)
         for i in range(len(xs)):
@@ -508,6 +512,43 @@ def train_lift(img, legs, union, cur):
     x0, y0, x1, y1 = FEET_OFF
     outside[y0:y1, x0:x1] = False
     out[outside] = T
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+# The bust's frill turns its hem down into four curls that hang below YT-10, where the train pass starts:
+# per column, the lower edge (just under the dark outline) of each curl in 8_tidy.png, (x, y). Above it the
+# step-8 pixels come back on top of the train, so the curls are not cut flat and the train and its
+# chains hang from under them.
+FRILL_HEM = (
+    ((113, 1262), (117, 1271), (123, 1277), (130, 1283.5), (140, 1290.5), (150, 1294.5), (160, 1295.5),
+     (170, 1293.5), (180, 1290.5), (188, 1287.5), (195, 1280), (199, 1269.5), (201, 1262)),
+    ((211, 1262), (212, 1297), (214, 1300.5), (216, 1311.5), (222, 1313.5), (235, 1314.5), (251.5, 1314.5),
+     (252.5, 1273.5), (260, 1269.5), (270, 1265.5), (274, 1262)),
+    ((654, 1262), (656, 1262), (660, 1269.5), (670, 1276.5), (680, 1282.5), (687, 1285.5), (690, 1285.5),
+     (692, 1262)),
+    ((716, 1262), (717, 1270.5), (725, 1276.5), (740, 1283.5), (750, 1286.5), (760, 1290.5), (770, 1294.5),
+     (775, 1298.5), (778, 1301.5), (780, 1301.5), (790, 1296.5), (800, 1289.5), (808, 1281.5), (817, 1276.5),
+     (822, 1267.5), (824, 1262)),
+)
+
+
+def frill_keep():
+    """Coverage of the frill's curls below YT-10 (1 px anti-aliased lower edge)."""
+    k = np.zeros((H, W), np.float32)
+    y = np.arange(H, dtype=np.float32)[:, None]
+    for pts in FRILL_HEM:
+        px, py = np.array(pts, np.float32).T
+        xs = np.arange(int(np.ceil(px[0])), int(np.floor(px[-1])) + 1)
+        yf = np.interp(xs, px, py)
+        k[:, xs] = np.maximum(k[:, xs], np.clip(yf[None, :] - y + 0.5, 0, 1))
+    k = cv2.GaussianBlur(k, (0, 0), 0.6)
+    k[:YT - 10] = 0
+    return k
+
+
+def restore_frill(img, cur):
+    k = frill_keep()[..., None]
+    out = img.astype(np.float32) * (1 - k) + cur.astype(np.float32) * k
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -736,7 +777,8 @@ def finish(sd, cur, t, save=lambda n, a: None):
     save("9e_shoes_guide.png", sg)
     out = shoes_pass(sd, sg, region, sil, base)              # 9f
     save("9f_shoes.png", out)
-    return train_lift(out, legs_g | (sil > 0), union, cur)   # 9g
+    out = train_lift(out, legs_g | (sil > 0), union, cur)    # 9g
+    return restore_frill(out, cur)
 
 
 def main():
