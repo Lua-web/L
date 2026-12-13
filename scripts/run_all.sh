@@ -24,6 +24,7 @@ CUT=$OUT/Amane_Lua_cutout_3120x7080.png
 # step 1: upscale (two tile grids blended, no tile seams), bust rows kept
 python3 scripts/upscale_cugan.py models/cugan-pro-cons-3x.onnx 3 "$SRC" "$WORK/upscale_full.png" --blend-shift
 python3 scripts/splice_top.py "$UPB" "$WORK/upscale_full.png" "$UP" 3700 3760
+python3 scripts/dering_lower.py "$SRC" "$UP" "$UP" 3760          # light ringing off the lower background
 # step 3a: SAM (bust jobs on the bust frame they were made on, lower-body jobs on the full frame)
 python3 scripts/sam_jobs.py "$UPB" "$WORK/masks" --bust
 python3 scripts/sam_jobs.py "$UP" "$WORK/masks" --lower

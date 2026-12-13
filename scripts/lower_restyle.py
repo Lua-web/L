@@ -22,7 +22,8 @@ in a bow, a gold star on the toe). Both are redrawn here on top of the step-8 fr
                    sock frills are the step-8 pixels
   9f train lift    the faintest sheer parts of the train (a few levels off the background) are lifted
                    towards pale white-lavender, so the cut-out's background flood stops at the train's edge;
-                   the light rim outside the hem trim is flattened to background
+                   the light rim outside the hem trim, and the light strip beside the legs below the hem,
+                   are flattened to background
 
 usage (step 9 alone, from a saved step-8 frame):
   python3 lower_restyle.py MODEL_DIR SOURCE.jpg STEP8.png OUT.png [WORK_DIR]
@@ -302,18 +303,24 @@ def train_lift(img, legs):
     w = cv2.GaussianBlur(inside.astype(np.float32), (0, 0), 1.0) * inside    # soft border, inwards only
     out = f * (1 - w[..., None]) + lifted * w[..., None]
     # a light 1-2 px rim the model left outside the hem trim and side outlines (the upscaler turns it into
-    # an uneven pale band on the cut-out's edge): outside the train and away from the legs, near-background
-    # pixels (within 6 levels; the model left a faint tint below the hem between the legs) become the
-    # background, and lighter pixels next to them, up to 3 px, too (as step 8 did at the ankles)
+    # an uneven pale band on the cut-out's edge): outside the train and off the legs' own outline (the
+    # 3 px ring leg_edges put back), near-background pixels (within 6 levels; the model left a faint tint
+    # below the hem between the legs) become the background, and lighter pixels next to them too: up to
+    # 3 px (as step 8 did at the ankles), and all of the light strip leg_edges' blur left beside the legs
+    # below the hem (it mixed in the cloth above the hem)
+    L8 = legs.astype(np.uint8)
+    ring = cv2.dilate(L8, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
+    near = cv2.dilate(L8, np.ones((31, 31), np.uint8)) > 0      # the blur's reach: 15 px
     zone = np.zeros((H, W), bool)
     zone[YT - 10:2000] = True
-    zone &= ~inside & ~(cv2.dilate(legs.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0)
+    zone &= ~inside & ~ring
     d2 = out - T
     light = ((d2.mean(2) > 2.5) & (np.abs(d2).max(2) < 25)) & zone
     flat = (np.abs(d2).max(2) <= 6) & zone              # background, incl. the model's faint tint below the hem
     reach = flat.copy()
-    for _ in range(3):
-        reach |= (cv2.dilate(reach.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & light
+    for i in range(16):
+        grow = (cv2.dilate(reach.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & light
+        reach |= grow if i < 3 else grow & near
     out[flat | (reach & light)] = T
     return np.clip(out + 0.5, 0, 255).astype(np.uint8), inside
 
