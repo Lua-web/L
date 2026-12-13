@@ -142,6 +142,15 @@ RETOUCH = [
 #     `depth` px, get the drawn colour. `sub` > 1 averages the coverage over that many sub-rows, for
 #     edges that run at a shallow angle.
 #   ("clear", polygon): the polygon becomes transparent (anti-aliased, 4x supersampled).
+#   ("paint", polygon): the polygon becomes hair in the drawn colour (anti-aliased; only ever raises alpha).
+#   ("trace", guide, side, k, w): a gap's edge re-cut along the dark outline it lies against. On each row
+#     between the first and last guide point the outline's centre is found (the local minimum of the
+#     lightness nearest to the guide polyline, within 4 px and at least 0.03 below the lightest pixel
+#     there, to a tenth of a pixel), smoothed down the rows, and the edge is
+#     put `k` px past it towards `side` (+1: the gap is to the right). From the centre to `w` px past the
+#     edge the pixels get the coverage of that edge: hair is filled back with the drawn colour, the
+#     gap cleared, so the strand keeps the same width along the whole line. The half-covered edge pixel
+#     takes the colour of its neighbour on the line's side (no light rim of background colour).
 FINISH = [
     # moon-pin strand: the long gap between it and the lock inside it had a background-coloured blob in its
     # top corner, a ragged inner edge on the thin strand (half-transparent light pixels, a notch, a kink)
@@ -372,8 +381,57 @@ def finish(alpha, C, I, ops, ss=4, ox=0, oy=0, reach=14, tooth=4):
                 else:
                     alpha[y, xs] = np.minimum(alpha[y, xs], cov)
                 touched[y, xs.min():xs.max() + 1] = True
+        elif op[0] == "trace":
+            _, guide, side, k, w = op
+            g = np.array(sorted(guide, key=lambda q: q[1]), np.float64) - (ox, oy)
+            ys = np.arange(int(np.ceil(g[0, 1])), int(np.floor(g[-1, 1])) + 1)
+            if ys[0] < 0 or ys[-1] >= H:
+                continue
+            gx = np.interp(ys, g[:, 1], g[:, 0])
+            x0, x1 = max(int(gx.min()) - 8, 1), min(int(gx.max()) + 9, W - 1)
+            Lb = cv2.GaussianBlur(np.ascontiguousarray(I[ys[0]:ys[-1] + 1, x0 - 1:x1 + 1].mean(2)), (0, 0), 0.8)
+            cx = np.full(len(ys), np.nan)
+            for j, x in enumerate(gx):
+                row = Lb[j]
+                win = range(int(round(x)) - 4, int(round(x)) + 5)
+                top = max(row[c - x0 + 1] for c in win)
+                cand = [c for c in win if row[c - x0 + 1] <= row[c - x0] and row[c - x0 + 1] <= row[c - x0 + 2]
+                        and row[c - x0 + 1] < top - 0.03]
+                if not cand:
+                    continue
+                c = min(cand, key=lambda c: (abs(c - x), row[c - x0 + 1]))
+                a, b, d = row[c - x0], row[c - x0 + 1], row[c - x0 + 2]
+                cx[j] = c + (0.5 * (a - d) / (a - 2 * b + d) if a - 2 * b + d > 1e-6 else 0)
+            ok = ~np.isnan(cx)
+            if ok.sum() < 2:
+                continue
+            cx = np.interp(ys, ys[ok], cx[ok])
+            r = 9                                 # Gaussian, sigma 3 rows; ends extended as straight lines
+            ext = np.concatenate([2 * cx[0] - cx[r:0:-1], cx, 2 * cx[-1] - cx[-2:-r - 2:-1]])
+            ker = np.exp(-0.5 * (np.arange(-r, r + 1) / 3.0) ** 2)
+            cs = np.convolve(ext, ker / ker.sum(), "valid")
+            nsub = 4
+            for j, y in enumerate(ys):
+                t = y + (np.arange(nsub) + 0.5) / nsub - 0.5
+                c = np.interp(t, ys, cs)
+                e = c + side * k
+                lo = min(c.min(), (e + side * w).min())
+                hi = max(c.max(), (e + side * w).max())
+                xs = np.arange(max(int(np.floor(lo)), 0), min(int(np.ceil(hi)), W - 1) + 1)
+                xs = xs[side * (xs - c.mean()) >= -0.5]
+                cov = np.clip(side * (e[:, None] - xs) + 0.5, 0, 1).mean(0)
+                cov[cov > 0.98], cov[cov < 0.02] = 1, 0
+                grow = cov > alpha[y, xs] + 1e-3
+                C[y, xs[grow]] = I[y, xs[grow]]
+                # the edge pixel itself lies past the line, mostly over background: it takes the drawn colour
+                # of the pixel next to it on the line's side, so the soft edge is the outline's, not a light rim
+                part = (cov > 0) & (cov < 1)
+                inner = np.clip(xs[part] - side, 0, W - 1)
+                C[y, xs[part]] = I[y, inner]
+                alpha[y, xs] = cov
+                touched[y, max(xs.min() - 3, 0):min(xs.max() + 4, W)] = True
         else:
-            _, poly = op
+            kind, poly = op
             pts = np.array(poly, np.float64) - (ox, oy)
             x0, y0 = np.floor(pts.min(0)).astype(int) - 2
             x1, y1 = np.ceil(pts.max(0)).astype(int) + 3
@@ -384,7 +442,13 @@ def finish(alpha, C, I, ops, ss=4, ox=0, oy=0, reach=14, tooth=4):
             cov = cv2.resize(m.astype(np.float32) / 255, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
             X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x1, W), min(y1, H)
             sl = np.s_[Y0:Y1, X0:X1]
-            alpha[sl] = np.minimum(alpha[sl], 1 - cov[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0])
+            cv_ = cov[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]
+            if kind == "paint":
+                grow = cv_ > alpha[sl] + 1e-3
+                C[sl][grow] = I[sl][grow]
+                alpha[sl] = np.maximum(alpha[sl], cv_)
+            else:
+                alpha[sl] = np.minimum(alpha[sl], 1 - cv_)
             touched[sl] = True
     # crumbs the redrawn edges cut off from the figure
     n, lab, st, _ = cv2.connectedComponentsWithStats((alpha > 0.01).astype(np.uint8), connectivity=8)

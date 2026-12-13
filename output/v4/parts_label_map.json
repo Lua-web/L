@@ -21,7 +21,7 @@
   "en": "Acc_HairRibbonTail",
   "group": "머리장식",
   "index": 3,
-  "pixels": 132042
+  "pixels": 132028
  },
  {
   "key": "earring_L",
@@ -77,7 +77,7 @@
   "en": "Bangs_L2",
   "group": "앞머리",
   "index": 10,
-  "pixels": 63813
+  "pixels": 63809
  },
  {
   "key": "bangs_R2",
@@ -85,7 +85,7 @@
   "en": "Bangs_R2",
   "group": "앞머리",
   "index": 11,
-  "pixels": 85524
+  "pixels": 85508
  },
  {
   "key": "bangs_L3",
@@ -93,7 +93,7 @@
   "en": "Bangs_L3",
   "group": "앞머리",
   "index": 12,
-  "pixels": 88650
+  "pixels": 88654
  },
  {
   "key": "bangs_R3",
@@ -101,7 +101,7 @@
   "en": "Bangs_R3",
   "group": "앞머리",
   "index": 13,
-  "pixels": 92054
+  "pixels": 92051
  },
  {
   "key": "side_L_up",
@@ -109,7 +109,7 @@
   "en": "SideHair_L_Upper",
   "group": "옆머리",
   "index": 14,
-  "pixels": 91756
+  "pixels": 91757
  },
  {
   "key": "side_L_low",
@@ -117,7 +117,7 @@
   "en": "SideHair_L_Lower",
   "group": "옆머리",
   "index": 15,
-  "pixels": 130082
+  "pixels": 130083
  },
  {
   "key": "side_R_up",
@@ -453,7 +453,7 @@
   "en": "Acc_AnkleBow_L",
   "group": "다리",
   "index": 57,
-  "pixels": 50247
+  "pixels": 50290
  },
  {
   "key": "anklebow_R",
@@ -461,7 +461,7 @@
   "en": "Acc_AnkleBow_R",
   "group": "다리",
   "index": 58,
-  "pixels": 50894
+  "pixels": 50413
  },
  {
   "key": "toe_L",
@@ -469,7 +469,7 @@
   "en": "Acc_ToeStar_L",
   "group": "다리",
   "index": 59,
-  "pixels": 12451
+  "pixels": 11140
  },
  {
   "key": "toe_R",
@@ -477,7 +477,7 @@
   "en": "Acc_ToeStar_R",
   "group": "다리",
   "index": 60,
-  "pixels": 11843
+  "pixels": 10919
  },
  {
   "key": "shoe_L",
@@ -485,7 +485,7 @@
   "en": "Shoe_L",
   "group": "다리",
   "index": 61,
-  "pixels": 90091
+  "pixels": 63914
  },
  {
   "key": "shoe_R",
@@ -493,7 +493,7 @@
   "en": "Shoe_R",
   "group": "다리",
   "index": 62,
-  "pixels": 90216
+  "pixels": 64375
  },
  {
   "key": "sock_L",
@@ -501,7 +501,7 @@
   "en": "AnkleFrill_L",
   "group": "다리",
   "index": 63,
-  "pixels": 34575
+  "pixels": 34567
  },
  {
   "key": "sock_R",
@@ -509,7 +509,7 @@
   "en": "AnkleFrill_R",
   "group": "다리",
   "index": 64,
-  "pixels": 34599
+  "pixels": 34608
  },
  {
   "key": "garter_charm",
@@ -525,7 +525,7 @@
   "en": "Acc_Garter",
   "group": "다리",
   "index": 66,
-  "pixels": 66404
+  "pixels": 66409
  },
  {
   "key": "leg_L",
@@ -533,7 +533,7 @@
   "en": "Thigh_L",
   "group": "다리",
   "index": 67,
-  "pixels": 549270
+  "pixels": 549297
  },
  {
   "key": "leg_R",
@@ -541,7 +541,7 @@
   "en": "Thigh_R",
   "group": "다리",
   "index": 68,
-  "pixels": 568426
+  "pixels": 568399
  },
  {
   "key": "calf_L",
@@ -549,7 +549,7 @@
   "en": "Calf_L",
   "group": "다리",
   "index": 69,
-  "pixels": 523811
+  "pixels": 521477
  },
  {
   "key": "calf_R",
@@ -557,7 +557,7 @@
   "en": "Calf_R",
   "group": "다리",
   "index": 70,
-  "pixels": 523631
+  "pixels": 521183
  },
  {
   "key": "skirt_back_L",
@@ -613,7 +613,7 @@
   "en": "Skirt_Train_Lining_L",
   "group": "스커트_뒤",
   "index": 77,
-  "pixels": 1148183
+  "pixels": 1148218
  },
  {
   "key": "skirt_train_in_R",
@@ -621,7 +621,7 @@
   "en": "Skirt_Train_Lining_R",
   "group": "스커트_뒤",
   "index": 78,
-  "pixels": 1210955
+  "pixels": 1210915
  },
  {
   "key": "back_top",
@@ -629,7 +629,7 @@
   "en": "BackHair_Top",
   "group": "뒷머리",
   "index": 79,
-  "pixels": 123239
+  "pixels": 123274
  },
  {
   "key": "back_L_in_up",
@@ -637,7 +637,7 @@
   "en": "BackHair_L_Inner_Up",
   "group": "뒷머리/뒷머리_L",
   "index": 80,
-  "pixels": 204826
+  "pixels": 204802
  },
  {
   "key": "back_L_in_low",
@@ -653,7 +653,7 @@
   "en": "BackHair_L_Outer_Up",
   "group": "뒷머리/뒷머리_L",
   "index": 82,
-  "pixels": 75770
+  "pixels": 75888
  },
  {
   "key": "back_L_out_low",
@@ -661,7 +661,7 @@
   "en": "BackHair_L_Outer_Low",
   "group": "뒷머리/뒷머리_L",
   "index": 83,
-  "pixels": 49636
+  "pixels": 49637
  },
  {
   "key": "back_R_in_up",
@@ -685,7 +685,7 @@
   "en": "BackHair_R_Outer_Up",
   "group": "뒷머리/뒷머리_R",
   "index": 86,
-  "pixels": 98768
+  "pixels": 96992
  },
  {
   "key": "back_R_out_low",
@@ -693,6 +693,6 @@
   "en": "BackHair_R_Outer_Low",
   "group": "뒷머리/뒷머리_R",
   "index": 87,
-  "pixels": 88730
+  "pixels": 95573
  }
 ]

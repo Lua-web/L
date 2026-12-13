@@ -34,10 +34,19 @@ do the frill's four curls that hang below it (FRILL_HEM) and the garter's charm:
               row span is stretched onto its new span, outline and shading moving with it, and laid over the
               frame (legs only grow, nothing behind them is uncovered). Inner thigh edges, knees, ankles and
               feet stay
+  9f shoes    smaller, sleeker shoes (the reference's are boxy: toe box and platform ~108 px wide under a
+              ~75 px ankle, a 33 px platform). Each shoe is narrowed about its centre line (SHOE_C), row by
+              row: from 1 above the shoe (SHOE_Y[0]) to SHOE_S[0] at its opening (SHOE_Y[1]), SHOE_S[1] at the
+              platform's top (SHOE_P[0]) and SHOE_S[2] at its bottom (SHOE_P[1]), so the sole tapers towards
+              the toe; the toe ornament (star and bow, SHOE_A px either side of the centre) keeps at least
+              SHOE_PROT of its width, the shoe's sides take up the rest. The platform's rows are squeezed to
+              SHOE_F of their height (the shoe ends that much higher). The flat background fills what is
+              uncovered (a piecewise-linear map per row: background beside the shoes is stretched)
 
 No model is used: the result depends only on the two pictures.
 
 usage: python3 lower_from_ref.py STEP8.png REF.png OUT.png
+       python3 lower_from_ref.py --shoes-only IN.png OUT.png      (9f alone, on a frame made without it)
 """
 import sys
 import numpy as np
@@ -68,6 +77,17 @@ CHARM = (1248, 1300, 380, 430)              # the garter charm below the garter 
 # calf bulge (px) and its rows
 SH_Y0, SH_Y1, SH_KNEE = 1290, 2230, 1690
 SH_PULL, SH_THIGH, SH_CALF, SH_CALF_ROWS = 0.75, 4.0, 4.0, (1740, 2160)
+# 9f shoes: centre lines (right shoe, left shoe), rows where the narrowing starts / reaches the opening,
+# the platform's rows, width factors (opening, platform top, platform bottom), platform height factor,
+# the toe ornament's half width and its least width factor, the half width mapped (past the widest row),
+# and the columns that stay put (left of the feet, between them, right of them)
+SHOE_C = (422.0, 544.0)
+SHOE_Y = (2420, 2448)
+SHOE_P = (2512, 2566)
+SHOE_S = (0.88, 0.80, 0.70)
+SHOE_F = 0.65
+SHOE_A, SHOE_PROT, SHOE_HW = 24.0, 0.95, 60.0
+SHOE_X = (340.0, 483.0, 626.0)
 
 
 def ss(t):
@@ -295,6 +315,45 @@ def reshape_legs(a):
     return warped * alpha[..., None] + a * (1 - alpha[..., None])
 
 
+def slim_shoes(a):
+    """9f: narrower shoes with a thinner, tapering platform (see the module notes). a: uint8 HxWx3 over the
+    flat background; returns the same."""
+    H_, W_ = a.shape[:2]
+    p0, p1 = SHOE_P
+    mapx = np.tile(np.arange(W_, dtype=np.float32), (H_, 1))
+    mapy = np.repeat(np.arange(H_, dtype=np.float32)[:, None], W_, 1)
+    x0, xm, x1 = SHOE_X
+    cols = np.arange(int(x0), int(x1) + 1, dtype=np.float32)
+    for y in range(SHOE_Y[0], H_):
+        if y < p0:
+            ys = float(y)
+        elif y <= p0 + SHOE_F * (p1 - p0):
+            ys = p0 + (y - p0) / SHOE_F
+        else:
+            ys = y + (1 - SHOE_F) * (p1 - p0)
+        if ys <= SHOE_Y[1]:
+            sc = 1 + (SHOE_S[0] - 1) * ss((ys - SHOE_Y[0]) / (SHOE_Y[1] - SHOE_Y[0]))
+        elif ys <= p0:
+            sc = SHOE_S[0] + (SHOE_S[1] - SHOE_S[0]) * (ys - SHOE_Y[1]) / (p0 - SHOE_Y[1])
+        else:
+            sc = SHOE_S[1] + (SHOE_S[2] - SHOE_S[1]) * min((ys - p0) / (p1 - p0), 1)
+        # the toe ornament's rows (between the opening and the platform) keep its width
+        w = ss((ys - (SHOE_Y[1] - 12)) / 10) * (1 - ss((ys - (p0 - 6)) / 10))
+        si = sc + (max(sc, SHOE_PROT) - sc) * w
+        ko, ks = [x0], [x0]
+        for i, c in enumerate(SHOE_C):
+            ko += [c - SHOE_HW * sc, c - SHOE_A * si, c + SHOE_A * si, c + SHOE_HW * sc]
+            ks += [c - SHOE_HW, c - SHOE_A, c + SHOE_A, c + SHOE_HW]
+            if i == 0:
+                ko.append(xm)
+                ks.append(xm)
+        ko.append(x1)
+        ks.append(x1)
+        mapx[y, int(x0):int(x1) + 1] = np.interp(cols, ko, ks)
+        mapy[y, int(x0):int(x1) + 1] = ys
+    return cv2.remap(a, mapx, mapy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+
+
 # ------------------------------------------------------------------ 9
 def compose(cur, ref_rgba, save=lambda n, a: None):
     """cur: the step-8 frame (uint8 2280x960x3); ref_rgba: the reference (uint8 RGBA). Returns the
@@ -325,10 +384,15 @@ def compose(cur, ref_rgba, save=lambda n, a: None):
     keep = np.maximum.reduce([k, frill_keep(), ch])[..., None]
     out = rgb * (1 - keep) + c * keep                          # 9d
     out = reshape_legs(out)                                     # 9e
-    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+    return slim_shoes(np.clip(out + 0.5, 0, 255).astype(np.uint8))    # 9f
 
 
 def main():
+    if sys.argv[1] == "--shoes-only":
+        src, out = sys.argv[2:4]
+        Image.fromarray(slim_shoes(np.asarray(Image.open(src).convert("RGB")))).save(out)
+        print("saved", out)
+        return
     step8, ref, out = sys.argv[1:4]
     cur = np.asarray(Image.open(step8).convert("RGB"))
     r = np.asarray(Image.open(ref).convert("RGBA"))
