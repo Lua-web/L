@@ -103,16 +103,128 @@ RETOUCH = [
 #     points (x, y) on the outer edge of that line; the strand's width past it, measured on row ya,
 #     shrinks along a cosine to nothing at row yb (yb may be above ya). Only cuts unless "set",
 #     which also fills the wedge (drawn colour) so a band starts without a ledge.
+#   ("fill", seed, box): a hole enclosed by hair (the alpha < 0.5 region at `seed`, which must not reach
+#     the border of `box`) is filled with the drawn colour, its anti-aliased rim included.
+#   ("gap", left, right[, depth[, sub[, back]]]): a background gap between two strands, each side given as
+#     (x, y) points of its edge (x = last hair pixel + 0.5 + the part of the next pixel the line covers,
+#     joined by straight lines between the points; either list may be empty).
+#     Where both sides are given the gap between them is cleared, elsewhere 5 px past the one edge;
+#     on the hair side the pixels back to the first opaque one (<= `back` px, default 8), and at least
+#     `depth` px, get the drawn colour. `sub` > 1 averages the coverage over that many sub-rows, for
+#     edges that run at a shallow angle.
 #   ("clear", polygon): the polygon becomes transparent (anti-aliased, 4x supersampled).
 FINISH = [
-    # moon-pin strand: the step where its faint left side line ends becomes one smooth edge
-    ("edge", (1906, 474), (1927, 528), -1, 3),
-    # V-shaped gap over the right shoulder: smooth left edge for the strand on its right
-    ("edge", (2306, 1597), (2334, 1680), -1, 3),
+    # moon-pin strand: the long gap between it and the lock inside it had a background-coloured blob in its
+    # top corner, a ragged inner edge on the thin strand (half-transparent light pixels, a notch, a kink)
+    # and a flat bottom -> one gap from corner to corner, its left side on the inner lock's outline, its
+    # right side on the thin strand's outline at the top and its smoothed edge below, both ends pointed
+    ("gap", [(1821.0, 369.5), (1819.8, 370.5), (1819.2, 372), (1819.4, 373.5), (1820.0, 375), (1820.9, 376),
+             (1821.9, 377), (1822.5, 378), (1824.0, 381), (1825.8, 384), (1827.8, 387), (1829.9, 390),
+             (1831.8, 393), (1833.6, 396), (1835.5, 399), (1837.3, 402), (1839.1, 405), (1840.8, 408),
+             (1842.6, 411), (1844.4, 414), (1846.2, 417), (1848.0, 420), (1849.8, 423), (1851.5, 426),
+             (1853.2, 429), (1854.7, 432), (1856.3, 435), (1857.8, 438), (1859.3, 441), (1860.7, 444),
+             (1862.2, 447), (1863.5, 450), (1864.8, 453), (1866.1, 456), (1867.4, 459), (1868.8, 462),
+             (1870.0, 465), (1871.4, 468), (1872.9, 471), (1874.4, 474), (1875.7, 477), (1877.1, 480),
+             (1878.4, 483), (1879.7, 486), (1881.1, 489), (1882.4, 492), (1883.6, 495), (1884.8, 498),
+             (1885.9, 501), (1887.1, 504), (1888.4, 507), (1889.6, 510), (1890.9, 513), (1892.7, 516),
+             (1894.9, 519), (1897.1, 522), (1899.5, 525), (1901.9, 528), (1904.5, 531), (1907.4, 534),
+             (1910.5, 537), (1914.9, 541), (1916.0, 542), (1917.0, 543), (1918.0, 544), (1919.3, 545),
+             (1921.6, 546), (1924.3, 547), (1926.8, 548), (1929.0, 549), (1930.6, 549.8)],
+            [(1821.0, 369.5), (1822.5, 370), (1824.2, 371), (1825.5, 372), (1827.7, 374), (1830.0, 376),
+             (1831.9, 378), (1834.1, 380), (1835.5, 382), (1836.9, 384), (1839.8, 387), (1843.6, 390),
+             (1847.2, 393), (1850.9, 396), (1854.0, 399), (1857.0, 402), (1859.9, 405), (1862.7, 408),
+             (1865.4, 411), (1868.0, 414), (1870.5, 417), (1872.8, 420), (1875.0, 423), (1876.9, 426),
+             (1878.7, 429), (1880.3, 432), (1881.7, 435), (1882.9, 438), (1884.1, 441), (1885.2, 444),
+             (1886.3, 447), (1887.4, 450), (1888.6, 453), (1889.8, 456), (1891.1, 459), (1892.4, 462),
+             (1893.7, 465), (1895.0, 468), (1896.3, 471), (1897.7, 474), (1899.1, 477), (1900.6, 480),
+             (1902.2, 483), (1904.0, 486), (1905.8, 489), (1907.8, 492), (1909.8, 495), (1911.8, 498),
+             (1913.8, 501), (1915.7, 504), (1917.6, 507), (1919.3, 510), (1920.9, 513), (1922.4, 516),
+             (1923.7, 519), (1924.8, 522), (1925.7, 525), (1926.5, 528), (1927.1, 531), (1927.6, 534),
+             (1928.0, 537), (1928.6, 540), (1929.2, 543), (1929.8, 546), (1930.3, 548), (1930.6, 549.8)], 0, 4),
+    # V-shaped gap over the right shoulder: both side lines redrawn on the drawn outlines from where they
+    # meet (its tip was filled with background colour, the thin strand on the left had lost its right
+    # half and outline, the strand on the right its outline); the thin strand's right side fades out
+    # into its left line at the bottom, the right edge runs into the soft edge further down
+    ("gap", [(2286.9, 1579), (2287.5, 1583), (2288.1, 1587), (2288.8, 1591), (2289.5, 1595), (2290.3, 1599),
+             (2291.0, 1603), (2291.7, 1607), (2292.4, 1611), (2293.1, 1615), (2293.6, 1619), (2293.7, 1622),
+             (2293.7, 1625), (2293.4, 1628), (2292.9, 1631), (2292.2, 1634), (2291.4, 1637), (2290.5, 1640),
+             (2289.7, 1643), (2289.1, 1646), (2288.5, 1649), (2288.2, 1652), (2288.4, 1657), (2288.7, 1660),
+             (2288.9, 1663), (2288.9, 1666), (2288.8, 1669), (2289.0, 1672), (2289.6, 1674)],
+            [(2287.1, 1579), (2289.1, 1583), (2291.2, 1587), (2293.4, 1591), (2295.5, 1595), (2297.6, 1599),
+             (2299.7, 1603), (2301.6, 1607), (2303.5, 1611), (2305.2, 1615), (2306.9, 1619), (2308.5, 1623),
+             (2310.1, 1627), (2311.6, 1631), (2313.2, 1635), (2314.7, 1639), (2316.2, 1643), (2317.7, 1647),
+             (2319.2, 1651), (2320.7, 1655), (2322.0, 1659), (2323.2, 1663), (2324.2, 1667), (2324.9, 1671),
+             (2325.0, 1676)], 6, 4),
+    # the same thin strand further down: its tip narrows along a long cosine into the drawn line it
+    # ends in (it had stopped in a step), the line keeps its measured width down to the lock below
+    # (it had thinned to 1 px), and the background-coloured blob in the corner where it meets that
+    # lock's outline is cleared
+    # (left of the line everything back to the background is cleared, nothing is filled back)
+    ("gap", [(2271.5, 1612), (2271.5, 1655.4), (2255.6, 1655.6), (2256.0, 1656), (2257.6, 1657), (2259.5, 1658),
+             (2261.3, 1659), (2263.0, 1660), (2265.0, 1661), (2266.1, 1662), (2267.7, 1663), (2269.4, 1664),
+             (2272.5, 1666), (2275.7, 1668), (2278.9, 1670), (2280.6, 1671), (2282.3, 1672), (2283.2, 1672.6)],
+            [(2283.9, 1612), (2284.5, 1615), (2285.0, 1618), (2285.2, 1621), (2285.4, 1624), (2285.6, 1627),
+             (2285.8, 1630), (2285.9, 1633), (2285.9, 1636), (2286.0, 1639), (2286.0, 1642), (2286.0, 1645), (2286.0, 1648), (2286.0, 1651),
+             (2286.1, 1654), (2286.0, 1657), (2285.7, 1660), (2285.2, 1663), (2284.4, 1666), (2283.7, 1669),
+             (2283.4, 1671), (2283.2, 1672.6)], 0, 4, 0),
     # strand above the right shoulder: taper its blunt end into the outline instead of a square cut
     ("taper", 1356, 1406, [(2104, 1360), (2127, 1384), (2150, 1405)], 1),
-    # lower-right strand tip: the filled band past its faint outer line starts with a ledge -> widen it from nothing
-    ("taper", 2256, 2232, [(2727, 2233), (2729, 2241), (2732, 2256)], 1, "set"),
+    # lower-right strand tip: its right edge runs along the highlight and then onto the outer outline
+    # that starts beside it (it had been cut off there)
+    ("gap", [(2721.9, 2206), (2723.6, 2210), (2725.1, 2214), (2726.8, 2218), (2729.0, 2222), (2731.4, 2226),
+             (2733.4, 2230), (2734.8, 2234), (2735.9, 2238), (2736.7, 2242), (2737.4, 2246), (2738.1, 2250),
+             (2738.8, 2254), (2739.4, 2258), (2739.9, 2262), (2740.4, 2266), (2740.8, 2270), (2741.1, 2274)],
+            [], 6),
+    # lower right: the gap between two locks stopped in a round end -> smooth left side, then both sides
+    # on the drawn outlines down to the point where the diagonal and the vertical outline meet
+    ("gap", [(2722.4, 2522), (2727.2, 2526), (2731.2, 2530), (2734.8, 2534), (2738.2, 2538), (2741.4, 2542),
+             (2744.7, 2546), (2748.0, 2550), (2751.3, 2554), (2754.7, 2558), (2758.0, 2562), (2761.3, 2566),
+             (2764.3, 2570), (2767.2, 2574), (2769.8, 2578), (2772.3, 2582), (2774.5, 2586), (2776.7, 2590),
+             (2779.1, 2594), (2781.2, 2597)],
+            [(2775.3, 2540), (2776.3, 2544), (2777.3, 2548), (2778.1, 2552), (2778.8, 2556), (2779.4, 2560),
+             (2780.0, 2564), (2780.5, 2568), (2780.9, 2572), (2781.3, 2576), (2781.6, 2580), (2781.7, 2584),
+             (2781.7, 2588), (2781.5, 2592), (2781.0, 2596), (2780.8, 2597)]),
+    # left curl: the inside of the see-through lock is background colour -> fill it like other such locks,
+    # and redraw the tip of the outside gap beside it between the two outlines
+    ("fill", (215, 2370), (185, 2335, 265, 2400)),
+    ("gap", [(198.6, 2330), (201.8, 2333), (204.6, 2336), (207.6, 2339), (211.8, 2342), (215.7, 2345), (218.6, 2348),
+             (222.0, 2351), (225.8, 2354), (231.2, 2357), (236.0, 2359), (238.5, 2360), (241.4, 2361), (245.5, 2362)],
+            [(212.0, 2330), (214.7, 2333), (218.0, 2336), (221.7, 2339), (224.9, 2342), (228.0, 2345), (231.2, 2348),
+             (234.4, 2351), (237.6, 2354), (240.8, 2357), (244.3, 2360), (244.9, 2361), (245.5, 2362)]),
+    # right shoulder, outer thin strand over the long lock: a faint see-through shade between the two had
+    # been kept in lumps (an opaque wedge with a round hole, half-transparent blobs on the thin strand's
+    # inner side) -> one gap from the point where the two strands part, its left side on the long lock's
+    # outline and its right side on the thin strand's inner edge (where the shade fades to background)
+    ("gap", [(2369.0, 1728.5), (2368.0, 1729.5), (2366.9, 1731), (2366.4, 1733), (2366.7, 1735), (2367.6, 1737),
+             (2369.5, 1739), (2372.0, 1741), (2375.0, 1743), (2377.9, 1745), (2381.6, 1748), (2386.4, 1751),
+             (2391.1, 1754), (2395.7, 1757), (2400.2, 1760), (2404.4, 1763), (2408.4, 1766), (2412.2, 1769),
+             (2415.8, 1772), (2419.3, 1775), (2422.8, 1778), (2426.4, 1781), (2430.1, 1784), (2433.8, 1787),
+             (2437.4, 1790), (2440.8, 1793), (2444.0, 1796), (2447.0, 1799), (2449.8, 1802), (2452.3, 1805),
+             (2454.7, 1808), (2457.0, 1811), (2459.1, 1814), (2461.0, 1817), (2462.8, 1820), (2464.4, 1823),
+             (2465.9, 1826), (2467.3, 1829), (2468.7, 1832), (2469.9, 1835), (2471.0, 1838), (2472.1, 1841),
+             (2473.1, 1844), (2474.0, 1847), (2474.8, 1850), (2475.6, 1853), (2476.3, 1856), (2476.9, 1859),
+             (2477.5, 1862), (2478.0, 1865), (2478.5, 1868), (2478.9, 1871), (2479.2, 1874), (2479.5, 1877),
+             (2479.7, 1880), (2479.9, 1883), (2480.0, 1886), (2480.2, 1889), (2480.4, 1892), (2480.7, 1895),
+             (2481.1, 1898), (2481.7, 1901), (2482.4, 1904), (2483.4, 1907), (2484.4, 1910), (2485.4, 1913),
+             (2486.4, 1916), (2487.3, 1919), (2488.0, 1922), (2488.4, 1925)],
+            [(2369.0, 1728.5), (2372.0, 1729), (2374.8, 1730), (2378.0, 1731), (2380.4, 1732), (2382.8, 1733),
+             (2387.2, 1735), (2392.6, 1738), (2398.2, 1741), (2403.8, 1744), (2409.4, 1747), (2414.9, 1750),
+             (2420.2, 1753), (2425.3, 1756), (2430.1, 1759), (2434.4, 1762), (2438.5, 1765), (2442.5, 1768),
+             (2446.4, 1771), (2450.3, 1774), (2454.5, 1777), (2458.8, 1780), (2463.3, 1783), (2468.1, 1786),
+             (2473.0, 1789), (2477.9, 1792), (2482.5, 1795), (2486.8, 1798), (2490.7, 1801), (2494.2, 1804),
+             (2497.3, 1807), (2500.0, 1810), (2502.3, 1813), (2504.3, 1816), (2506.1, 1819), (2507.6, 1822),
+             (2509.1, 1825), (2510.5, 1828), (2511.8, 1831), (2513.2, 1834), (2514.6, 1837), (2516.0, 1840),
+             (2517.4, 1843), (2518.7, 1846), (2520.1, 1849), (2521.5, 1852), (2522.8, 1855), (2524.1, 1858),
+             (2525.3, 1861), (2526.5, 1864), (2527.6, 1867), (2528.7, 1870), (2529.7, 1873), (2530.7, 1876),
+             (2531.5, 1879), (2532.3, 1882), (2532.9, 1885), (2533.6, 1888), (2534.1, 1891), (2534.6, 1894),
+             (2535.1, 1897), (2535.6, 1900), (2536.0, 1903), (2536.5, 1906), (2536.9, 1909), (2537.4, 1912),
+             (2537.8, 1915), (2538.4, 1918), (2538.9, 1921), (2539.5, 1924)], 4, 4),
+    # the same thin strand's outer outline had been cut off past a background-coloured pixel beside the
+    # highlight (a notch in its upper edge) -> edge back on the outline's outer side
+    ("gap", [(2387.6, 1720), (2392.1, 1722), (2396.4, 1724), (2400.6, 1726), (2404.8, 1728), (2408.8, 1730),
+             (2412.7, 1732), (2416.6, 1734), (2420.3, 1736), (2424.0, 1738), (2427.5, 1740), (2430.9, 1742),
+             (2434.3, 1744), (2437.5, 1746), (2440.6, 1748), (2443.6, 1750), (2446.5, 1752), (2449.3, 1754),
+             (2452.0, 1756), (2454.6, 1758), (2456.6, 1760)], [], 0, 4),
 ]
 
 
@@ -145,6 +257,59 @@ def finish(alpha, C, I, ops, ss=4, ox=0, oy=0, reach=14, tooth=4):
                 C[y, xs[grow]] = I[y, xs[grow]]
                 alpha[y, xs] = cov
                 touched[y, max(lo - 3, 0):min(hi + 4, W)] = True
+        elif op[0] == "gap":
+            _, lp, rp, *opt = op
+            depth = opt[0] if opt else 0
+            nsub = opt[1] if len(opt) > 1 else 1      # sub-rows per row, for edges that run at a shallow angle
+            back = opt[2] if len(opt) > 2 else 8      # how far the hair side may be filled back
+            sides = [(sd, np.array(sorted(pts, key=lambda q: q[1]), np.float64) - (ox, oy))
+                     for sd, pts in ((1, lp), (-1, rp)) if pts]
+            ya = int(np.ceil(min(q[0, 1] for _, q in sides)))
+            yb = int(np.floor(max(q[-1, 1] for _, q in sides)))
+            for y in range(max(ya, 0), min(yb, H - 1) + 1):
+                t = y + (np.arange(nsub) + 0.5) / nsub - 0.5
+                xb = {sd: np.interp(t, q[:, 1], q[:, 0]) for sd, q in sides if q[0, 1] <= y <= q[-1, 1]}
+                if 1 in xb and -1 in xb:
+                    m = xb[-1] < xb[1]
+                    xb[1][m] = xb[-1][m] = (xb[1][m] + xb[-1][m]) / 2
+                p0 = int(np.floor(xb[1].min() + 0.5)) if 1 in xb else int(np.ceil(xb[-1].min() - 0.5)) - tooth
+                p1 = int(np.ceil(xb[-1].max() - 0.5)) if -1 in xb else int(np.floor(xb[1].max() + 0.5)) + tooth
+                xs = np.arange(max(p0, 0), min(p1, W - 1) + 1)
+                cov = np.zeros((nsub, len(xs)))
+                if 1 in xb:
+                    cov += np.clip(xb[1][:, None] - xs + 0.5, 0, 1)
+                if -1 in xb:
+                    cov += np.clip(xs - xb[-1][:, None] + 0.5, 0, 1)
+                cov = np.minimum(cov, 1).mean(0)
+                cov[cov > 0.98], cov[cov < 0.02] = 1, 0
+                grow = cov > alpha[y, xs] + 1e-3
+                C[y, xs[grow]] = I[y, xs[grow]]
+                alpha[y, xs] = cov
+                for sd in xb:                     # back to the opaque hair on that side
+                    x = p0 - 1 if sd == 1 else p1 + 1
+                    for k in range(back):
+                        if not 0 <= x < W or (k >= depth and alpha[y, x] >= 0.98):
+                            break
+                        C[y, x], alpha[y, x] = I[y, x], 1
+                        x -= sd
+                touched[y, max(p0 - 9, 0):min(p1 + 10, W)] = True
+        elif op[0] == "fill":
+            _, (sx, sy), (bx0, by0, bx1, by1) = op
+            sx, sy, bx0, bx1, by0, by1 = sx - ox, sy - oy, bx0 - ox, bx1 - ox, by0 - oy, by1 - oy
+            if not (0 <= bx0 and 0 <= by0 and bx1 <= W and by1 <= H):
+                continue
+            sub = (alpha[by0:by1, bx0:bx1] < 0.5).astype(np.uint8)
+            _, labf = cv2.connectedComponents(sub, connectivity=8)
+            k = labf[sy - by0, sx - bx0]
+            hole = labf == k
+            if k == 0 or hole[0].any() or hole[-1].any() or hole[:, 0].any() or hole[:, -1].any():
+                continue                          # not an enclosed hole
+            rim = cv2.dilate(hole.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+            sl = np.s_[by0:by1, bx0:bx1]
+            grow = rim & (alpha[sl] < 1)
+            C[sl][grow] = I[sl][grow]
+            alpha[sl][grow] = 1
+            touched[sl] |= rim
         elif op[0] == "taper":
             # narrow a strand to nothing along the outer edge of the line it runs into: full width at
             # row ya, nothing at row yb (either order), base = 3 points (x, y) on that edge, side = +1 / -1

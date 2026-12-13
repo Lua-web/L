@@ -2,13 +2,13 @@
  "qa": {
   "rgb_max_err_255": 3.039836883544922e-05,
   "rgb_p999_err_255": 1.519918441772461e-05,
-  "rgb_mean_err_255": 1.2650468761421507e-07,
+  "rgb_mean_err_255": 1.2626136935978138e-07,
   "alpha_max_err_255": 0.0,
   "alpha_p999_err_255": 0.0,
   "unassigned_px": 0,
-  "drawn_px_dropped": 388,
-  "outline_centre_px": 72889,
-  "outline_centre_weak_px": 104
+  "drawn_px_dropped": 306,
+  "outline_centre_px": 72864,
+  "outline_centre_weak_px": 89
  },
  "layers": {
   "moonpin": {
@@ -56,7 +56,7 @@
    "underpaint": 51745
   },
   "bangs_L3": {
-   "visible": 88152,
+   "visible": 88058,
    "underpaint": 72542
   },
   "bangs_R3": {
@@ -237,10 +237,10 @@
   },
   "back_top": {
    "visible": 123206,
-   "underpaint": 1114466
+   "underpaint": 1114372
   },
   "back_L_in_up": {
-   "visible": 204803,
+   "visible": 204842,
    "underpaint": 526720
   },
   "back_L_in_low": {
@@ -248,11 +248,11 @@
    "underpaint": 1045711
   },
   "back_L_out_up": {
-   "visible": 75644,
-   "underpaint": 24284
+   "visible": 75731,
+   "underpaint": 23841
   },
   "back_L_out_low": {
-   "visible": 49642,
+   "visible": 49644,
    "underpaint": 3272
   },
   "back_R_in_up": {
@@ -261,14 +261,14 @@
   },
   "back_R_in_low": {
    "visible": 173589,
-   "underpaint": 959880
+   "underpaint": 959881
   },
   "back_R_out_up": {
    "visible": 98681,
    "underpaint": 34327
   },
   "back_R_out_low": {
-   "visible": 87401,
+   "visible": 88783,
    "underpaint": 6068
   }
  }
