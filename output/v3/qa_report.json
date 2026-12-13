@@ -2,13 +2,13 @@
  "qa": {
   "rgb_max_err_255": 3.039836883544922e-05,
   "rgb_p999_err_255": 1.519918441772461e-05,
-  "rgb_mean_err_255": 1.2633049095711613e-07,
+  "rgb_mean_err_255": 1.2626136935978138e-07,
   "alpha_max_err_255": 0.0,
   "alpha_p999_err_255": 0.0,
   "unassigned_px": 0,
-  "drawn_px_dropped": 328,
-  "outline_centre_px": 72786,
-  "outline_centre_weak_px": 84
+  "drawn_px_dropped": 306,
+  "outline_centre_px": 72864,
+  "outline_centre_weak_px": 89
  },
  "layers": {
   "moonpin": {
@@ -56,7 +56,7 @@
    "underpaint": 51745
   },
   "bangs_L3": {
-   "visible": 88152,
+   "visible": 88058,
    "underpaint": 72542
   },
   "bangs_R3": {
@@ -237,10 +237,10 @@
   },
   "back_top": {
    "visible": 123206,
-   "underpaint": 1114466
+   "underpaint": 1114372
   },
   "back_L_in_up": {
-   "visible": 204803,
+   "visible": 204842,
    "underpaint": 526720
   },
   "back_L_in_low": {
@@ -248,8 +248,8 @@
    "underpaint": 1045711
   },
   "back_L_out_up": {
-   "visible": 75919,
-   "underpaint": 24284
+   "visible": 75731,
+   "underpaint": 23841
   },
   "back_L_out_low": {
    "visible": 49644,
