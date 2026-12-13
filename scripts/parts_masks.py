@@ -66,8 +66,8 @@ BASE_LAYERS = [
     ("top", "상의", "Top", "몸"),
     ("neck", "목", "Neck", "몸"),
     ("body", "몸", "Body", "몸"),
-    ("skirt_front", "의상프릴_하", "Frill_Lower", "스커트"),
-    ("skirt_back", "스커트_뒷자락", "Skirt_Back", "스커트"),
+    ("skirt_front", "의상프릴_하", "Frill_Lower", "스커트"),       # with skirt_back: split into SKIRT_PARTS
+    ("skirt_back", "스커트_뒷자락", "Skirt_Back", "스커트"),       # and SKIRT_BACK_PARTS at the end
     ("shoe_L", "신발_L", "Shoe_L", "다리"),
     ("shoe_R", "신발_R", "Shoe_R", "다리"),
     ("sock_L", "발목프릴_L", "AnkleFrill_L", "다리"),
@@ -125,12 +125,31 @@ TRAIN_PARTS = [("skirt_train_out_L", "스커트_긴뒷자락_겉_L", "Skirt_Trai
                ("skirt_train_in_R", "스커트_긴뒷자락_안감_R", "Skirt_Train_Lining_R", "스커트_뒤")]
 
 
+# the skirt below the waist bow, front to back: the white front panel with the gold star hem (centre), the
+# sheer side flares with gold piped hems curling outward, the white ruffle tier under them (hem between the
+# thighs) and, behind the legs, the sheer back layers that run on into the long train
+SKIRT_PARTS = [("skirt_panel", "의상프릴_하_앞판", "Frill_Lower_Front", "스커트"),
+               ("skirt_side_L", "의상프릴_하_옆_L", "Frill_Lower_Side_L", "스커트"),
+               ("skirt_side_R", "의상프릴_하_옆_R", "Frill_Lower_Side_R", "스커트"),
+               ("skirt_under_L", "의상프릴_하_속_L", "Frill_Lower_Under_L", "스커트"),
+               ("skirt_under_R", "의상프릴_하_속_R", "Frill_Lower_Under_R", "스커트")]
+SKIRT_BACK_PARTS = [("skirt_back_L", "스커트_뒷자락_L", "Skirt_Back_L", "스커트_뒤"),
+                    ("skirt_back_R", "스커트_뒷자락_R", "Skirt_Back_R", "스커트_뒤")]
+
+
 def _final_layers():
     out, done = [], set()
     for row in BASE_LAYERS:
         g = HAIR_GROUP.get(row[0])
         if row[0] == "skirt_train":
             out.extend(TRAIN_PARTS)
+        elif row[0] == "skirt_front":
+            out.extend(SKIRT_PARTS)
+        elif row[0] == "skirt_back":
+            continue                       # its parts go behind the legs, above the chains
+        elif row[0] == "chain_L":
+            out.extend(SKIRT_BACK_PARTS)
+            out.append(row)
         elif g is None:
             out.append(row)
         elif g not in done:
@@ -178,6 +197,27 @@ TRAIN_SEEDS = {
                       (2170, 5400), (2170, 5650), (2345, 5900), (2470, 6100), (2495, 6400), (2245, 5850)]),
 }
 
+# seeds of the skirt split (upscale coords): a few points deep inside each piece of fabric between the drawn
+# lines, per part. Side flares: the fabric above and around the gold piped hems, the curl's inside and the
+# flare's next fold after the curl; under: the white ruffles without gold under the panel and the flares
+# (one centre ruffle is shared, its seeds on both sides of the leg gap); back: the lavender / white sheer
+# layers that reach the train, and the strip seen between the thighs
+SKIRT_SEEDS = {
+    "skirt_panel": [(1517, 3022), (1307, 3113), (1650, 3099), (1513, 2838)],
+    "skirt_side_R": [(1148, 2558), (1214, 2793), (936, 2800), (1031, 2946), (862, 2938), (755, 3130), (706, 3250),
+                     (623, 3202), (626, 3293), (632, 3113)],
+    "skirt_side_L": [(1832, 2560), (1816, 2652), (1693, 2647), (1784, 2791), (1999, 2793), (1928, 2949),
+                     (2126, 3004), (2131, 3133), (2264, 3114), (2274, 3216), (2339, 3458)],
+    "skirt_under_R": [(1132, 3306), (1031, 3195), (1218, 3289), (1282, 3385), (944, 3291), (845, 3314),
+                      (877, 3422), (1420, 3487)],
+    "skirt_under_L": [(1577, 3412), (1861, 3228), (1776, 3045), (1777, 2902), (1744, 3279), (1786, 3490),
+                      (1937, 3427)],
+    "skirt_back_R": [(518, 3442), (770, 3444), (615, 3512), (440, 3674), (847, 3561), (739, 3667), (888, 3667),
+                     (651, 3674), (592, 3667), (1436, 3556)],
+    "skirt_back_L": [(2068, 3208), (2108, 3505), (2036, 3294), (1986, 3202), (2347, 3648), (1945, 3603),
+                     (2082, 3629), (2163, 3657), (1898, 3675)],
+}
+
 # ---------------------------------------------------------------- polygons
 POLY = {
     # front-hair split lines follow the main partings of the bangs
@@ -210,6 +250,9 @@ POLY = {
     # lowest front ruffle tier and the back-skirt layers seen between/beside the legs
     "skirt_hem": [(940, 3250), (1960, 3250), (1960, 3445), (940, 3445)],
     "skirt_back_mid": [(940, 3400), (1980, 3400), (1980, 3840), (940, 3840)],
+    # top of the front panel between the waist bow's ribbon tails, round the star pendant (SAM's skirt mask
+    # stops short of it; the bow keeps its own pixels, being above)
+    "panel_top": [(1440, 2515), (1565, 2515), (1565, 2720), (1440, 2720)],
     # sleeve-band ruffle cluster (upper frill + bow band + lower ruffle)
     "band_R_zone": [(640, 1790), (1010, 1790), (1045, 1990), (1010, 2140), (880, 2130), (720, 2135), (615, 2065),
                     (650, 1960)],
@@ -555,6 +598,30 @@ def train_split(train, chains, U, side_R):
     return out
 
 
+def skirt_split(skirt, U):
+    """The skirt's pixels (front frills + back layers, above the train) -> {part key: mask}: a marker
+    watershed on the line art (gradient of the lightly smoothed picture) from SKIRT_SEEDS, so every boundary
+    runs along a drawn outline or fold line - the hems' outlines (the gold piping stays with its flare, the
+    star hem with the panel), the panel's sides, a fold of the centre ruffle for its left / right cut.
+    Pixels no seed reaches (pieces cut off by hair, sleeves or the ribbon) go to the nearest part."""
+    from skimage.segmentation import watershed
+    us = cv2.GaussianBlur(U, (0, 0), 1.2)
+    gx = cv2.Sobel(us, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(us, cv2.CV_32F, 0, 1, ksize=3)
+    elev = np.sqrt((gx ** 2 + gy ** 2).sum(2))
+    keys = [k for k, *_ in SKIRT_PARTS + SKIRT_BACK_PARTS]
+    markers = np.zeros(skirt.shape, np.int32)
+    for j, k in enumerate(keys):
+        for x, y in SKIRT_SEEDS[k]:
+            cv2.circle(markers, (x, y), 10, j + 1, -1)
+    markers[~skirt] = 0
+    ws = watershed(elev, markers, mask=skirt).astype(np.uint8)
+    left = skirt & (ws == 0)
+    if left.any():
+        ws[left] = nearest_label(ws, left, list(range(1, len(keys) + 1)))[left]
+    return {k: skirt & (ws == j + 1) for j, k in enumerate(keys)}
+
+
 def nearest_label(label, where, allowed):
     """For pixels in `where`, the nearest label among `allowed` (by distance transform)."""
     best = np.zeros_like(label)
@@ -700,7 +767,8 @@ def main():
     legs_sam = clean(g("leg_R") | g("leg_L"), close=9)
     not_leg = ~skin & ~legs_sam & ~clean(g("garter"), close=7)
     sk = clean(g("skirt_front"), close=31, min_area=5000)
-    M["skirt_front"] = ((clean(sk, fill=True) | sk) & poly_mask("skirt_zone")) | (poly_mask("skirt_hem") & not_leg)
+    M["skirt_front"] = ((clean(sk, fill=True) | sk) & poly_mask("skirt_zone")) | (poly_mask("skirt_hem") & not_leg) \
+        | poly_mask("panel_top")
     # the long layered sheer train behind the legs (from the source's last rows down) is its own layer,
     # under the legs; the skirt's back layers above it stay in skirt_back
     train = poly_mask("train_zone")
@@ -848,6 +916,12 @@ def main():
             chains = (label == BIDX["chain_R"]) | (label == BIDX["chain_L"])
             for kk, m in train_split(label == BIDX[k], chains, U, side_R).items():
                 final[m] = IDX[kk]
+        elif k == "skirt_front":
+            skirt = (label == BIDX["skirt_front"]) | (label == BIDX["skirt_back"])
+            for kk, m in skirt_split(skirt, U).items():
+                final[m] = IDX[kk]
+        elif k == "skirt_back":
+            continue
         elif k not in HAIR_GROUP:
             final[label == BIDX[k]] = IDX[k]
     behind = np.zeros((H, W), np.uint8)

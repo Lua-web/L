@@ -41,7 +41,9 @@ EXT_POLY = {
              (930, 1500), (1050, 1450), (1210, 1430)],
     "top": [(1120, 1790), (1890, 1790), (1860, 2100), (1805, 2200), (1795, 2475), (1195, 2475), (1185, 2200),
             (1130, 2100)],
-    "skirt_back": [(1000, 2950), (1880, 2950), (1925, 3840), (980, 3840)],
+    # behind the thighs (the skirt's back layers), split at the leg gap
+    "skirt_back_R": [(1000, 2950), (1456, 2950), (1456, 3840), (980, 3840)],
+    "skirt_back_L": [(1456, 2950), (1880, 2950), (1925, 3840), (1456, 3840)],
     "leg_R": [(1000, 3000), (1150, 2990), (1300, 3010), (1420, 3060), (1452, 3120), (1456, 3840), (985, 3840),
               (935, 3500), (940, 3250), (965, 3100)],
     "leg_L": [(1910, 3000), (1760, 2990), (1610, 3010), (1490, 3060), (1458, 3120), (1456, 3840), (1925, 3840),
@@ -60,6 +62,8 @@ DILATE_EXT = {  # extent = own pixels dilated by n px (inside upper layers)
 NO_UNDER = {"brow_L", "brow_R", "crease_L", "crease_R", "lashup_L", "lashup_R", "lashlow_L", "lashlow_R",
             "hilite_L", "hilite_R", "mouth", "earring_L", "earring_R", "moonpin", "ahoge", "neckbow", "waistbow",
             "cuff_L", "cuff_R", "chain_L", "chain_R"}
+SKIRT_REACH = {"skirt_panel": 140, "skirt_side_L": 150, "skirt_side_R": 150, "skirt_under_L": 160,
+               "skirt_under_R": 160, "skirt_back_L": 150, "skirt_back_R": 150}
 HAIR = set(HAIR_KEYS)
 for _k in HAIR:                       # strand parts reach this far under the parts above them
     if _k.startswith("bangs_"):
@@ -189,6 +193,18 @@ def main():
         under_chain["skirt_train_out_" + s_] = cpx & out_
         under_chain["skirt_train_in_" + s_] = cpx & ~out_
     chain_any = np.isin(label, [IDX["chain_L"], IDX["chain_R"]])
+    skirt_area = (poly_mask("skirt_zone") | poly_mask("skirt_back_R") | poly_mask("skirt_back_L")
+                  | poly_mask("skirt_back_mid") | poly(EXT_POLY["skirt_back_R"]) | poly(EXT_POLY["skirt_back_L"]))
+    skirt_area &= yy < 3700
+    # the left / right halves of the under ruffle and of the back layers meet under the parts in front: one
+    # shared colour field per pair, so their fills join without a seam
+    PY0, PY1 = 2300, 3900
+    pair_fill = {}
+    for pre in ("skirt_under_", "skirt_back_"):
+        src = np.isin(label[PY0:PY1], [IDX[pre + "L"], IDX[pre + "R"]]).astype(np.uint8)
+        src = cv2.erode(src, np.ones((5, 5), np.uint8)).astype(bool) & (A[PY0:PY1] > 0.99)
+        src &= lum[PY0:PY1] > cv2.blur(lum[PY0:PY1], (25, 25)) - 0.06
+        pair_fill[pre] = propagate(C[PY0:PY1], src.astype(np.float32))
 
     layers = {}   # key -> (rgba float32 HxWx4 crop, (x0,y0))
     report = {}
@@ -200,10 +216,17 @@ def main():
         ext = np.zeros((H, W), bool)
         if k in EXT_POLY:
             ext |= poly(EXT_POLY[k])
-        if k == "skirt_back":
-            ext |= poly_mask("skirt_back_R") | poly_mask("skirt_back_L")
-        if k == "skirt_front":
-            ext |= poly_mask("skirt_zone")
+        if k in SKIRT_REACH:
+            # the skirt's parts reach under the parts above them (ribbon tails, hair, sleeves, the skirt
+            # layers in front, for the back layers the legs) by this much, inside the skirt's area
+            n = SKIRT_REACH[k]
+            ext |= cv2.dilate(core.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * n + 1, 2 * n + 1))
+                              ).astype(bool) & skirt_area
+            if k.startswith("skirt_back_"):
+                ext |= poly_mask(k)
+            if k.startswith("skirt_under_"):
+                # the under ruffle goes on up to the waist on its own side, under the panel and the flares
+                ext |= poly_mask("skirt_zone") & ((xx < 1456) if k.endswith("_R") else (xx >= 1456))
         if k in ("sleeve_R", "sleeve_L"):
             ext |= poly_mask(k + "_zone")
         if k.startswith("iris_"):
@@ -274,6 +297,9 @@ def main():
                 fillc[teeth.astype(bool)] = np.array([0.98, 0.96, 0.98])
             elif k.startswith("back_"):
                 fillc = back_fill[sl]
+            elif k[:-1] in pair_fill:
+                assert PY0 <= y0 and y1 <= PY1, (k, y0, y1)
+                fillc = pair_fill[k[:-1]][y0 - PY0:y1 - PY0, x0:x1]
             else:
                 er = cv2.erode(c_core.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
                 loc = cv2.blur(lum[sl], (25, 25))
@@ -470,9 +496,9 @@ def make_previews(layers, comp, label, out_dir, hidden, tag="v3"):
         ("앞머리·옆머리·장식 숨김", small_img(render({"moonpin", "hairbow", "ribbontail", "earring_L", "earring_R",
                                               "ahoge"} | {k for k in HAIR if k.startswith(("bangs_", "side_"))}))),
         ("의상·소매 숨김", small_img(render({"cuff_L", "band_L", "sleeve_L", "cuff_R", "band_R", "sleeve_R",
-                                       "waistbow", "frill_up", "top", "skirt_front", "skirt_back", "garter",
+                                       "waistbow", "frill_up", "top", "garter",
                                        "neckbow", "choker", "sock_L", "sock_R", "shoe_L", "shoe_R", "chain_L", "chain_R"}
-                                      | {k for k, *_ in LAYERS if k.startswith("skirt_train_")}
+                                      | {k for k, *_ in LAYERS if k.startswith("skirt_")}
                                       | {k for k in HAIR if k.startswith("side_")}))),
         ("몸·팔·다리 아래 뒷머리만", small_img(render({k for k, *_ in LAYERS if not k.startswith("back_")}))),
     ]
