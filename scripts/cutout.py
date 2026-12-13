@@ -242,9 +242,9 @@ FINISH = [
              (2412.7, 1732), (2416.6, 1734), (2420.3, 1736), (2424.0, 1738), (2427.5, 1740), (2430.9, 1742),
              (2434.3, 1744), (2437.5, 1746), (2440.6, 1748), (2443.6, 1750), (2446.5, 1752), (2449.3, 1754),
              (2452.0, 1756), (2454.6, 1758), (2456.6, 1760)], [], 0, 4),
-    # full-body frame, right side of the long train: the outer see-through layer between the main panel and
-    # its folded edge is drawn almost background-coloured (tinted in step 0), and ISNet calls the pocket
-    # background, so the edge hung on its own as a loose strip -> the closed pocket is cloth
+    # full-body frame, right side of the long train: a see-through pocket of the sheer train that ISNet
+    # calls background would leave the fold beside it hanging as a loose strip -> a closed pocket there is
+    # cloth (skipped when there is none)
     ("fill", (2250, 4650), (2100, 3880, 2380, 5330)),
 ]
 

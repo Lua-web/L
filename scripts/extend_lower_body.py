@@ -2,9 +2,10 @@
 
 source/01_original_960x1280.jpg ends at the upper thighs. This draws the rest of the figure below it
 at the source's own scale (960 px wide, 2280 rows), following the reference sheets (garter on the
-character's right thigh, white frilled ankle socks, lavender ribbon-laced heels with a gold star,
-long see-through back train behind the legs). The legs stand apart, so every lower-body part
-(thigh / calf / ankle frill / shoe / train) has its own clean outline.
+character's right thigh, white frilled ankle socks, pale pumps with a lavender ribbon crossed over the
+instep and tied at the ankle and a gold star, long see-through layered train behind the legs). The
+legs stand apart, so every lower-body part (thigh / calf / ankle frill / shoe / train) has its own
+clean outline.
 
 Stable Diffusion 1.5 anime inpainting model (Sanster/anything-4.0-inpainting, diffusers format),
 CPU, DPM++ (Karras) 24 steps, CFG 7:
@@ -23,6 +24,10 @@ CPU, DPM++ (Karras) 24 steps, CFG 7:
             the light rim the model left around the shoes set to background
   8 tidy    the see-through gap on the right side of the train tinted like the left outer panel;
             the border of the feet crop, the glow and the pale rim round the ankles flattened to background
+  9 restyle the train and the shoes redrawn to match the dress above and the reference sheets: a sheer
+            white-and-lavender layered train with gold-edged hems, pale pumps with a crossed lavender
+            ribbon and an ankle bow (lower_restyle.py, which can also run step 9 alone on a saved
+            8_tidy.png)
 
 usage: python3 extend_lower_body.py MODEL_DIR SOURCE.jpg OUT.png [WORK_DIR]
 """
@@ -378,7 +383,10 @@ def main():
     f[Y1:] = R
     f = np.clip(f + 0.5, 0, 255).astype(np.uint8)
     save("7_finish.png", f)
-    Image.fromarray(tidy(f)).save(out_path)                               # 8
+    f = tidy(f)                                                          # 8
+    save("8_tidy.png", f)
+    from lower_restyle import restyle                                    # 9
+    Image.fromarray(restyle(sd, f, src_u8, save)).save(out_path)
     print("saved", out_path)
 
 

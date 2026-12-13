@@ -192,8 +192,9 @@ POLY = {
     "neck_zone": [(1300, 1130), (1700, 1130), (1720, 1460), (1280, 1460)],
     "body_zone": [(840, 1420), (2080, 1420), (2080, 1900), (840, 1900)],
     "leg_zone": [(870, 3300), (2000, 3300), (2000, 6150), (870, 6150)],
-    # long sheer back train hanging behind the legs (below the short outer layers' curled hems)
-    "train_zone": [(250, 3700), (2450, 3700), (2450, 5750), (250, 5750)],
+    # the long layered sheer train hanging behind the legs (step 9 of extend_lower_body.py: rows >= 1262 of
+    # the 960 px frame, x 66-874, hem down to row ~1977)
+    "train_zone": [(150, 3700), (2730, 3700), (2730, 6000), (150, 6000)],
 }
 
 
@@ -558,12 +559,11 @@ def main():
     not_leg = ~skin & ~legs_sam & ~clean(g("garter"), close=7)
     sk = clean(g("skirt_front"), close=31, min_area=5000)
     M["skirt_front"] = ((clean(sk, fill=True) | sk) & poly_mask("skirt_zone")) | (poly_mask("skirt_hem") & not_leg)
-    # short outer sheer layers (curled hems) stay in skirt_back; the long train behind the
-    # legs below them is its own layer, under the legs
-    outer = clean(g("outer_R") | g("outer_L"), close=5, min_area=2000)
-    train = poly_mask("train_zone") & ~outer
-    M["skirt_back"] = (poly_mask("skirt_back_R") | poly_mask("skirt_back_L") | poly_mask("skirt_back_mid")
-                       | (outer & poly_mask("train_zone"))) & not_leg & ~train
+    # the long layered sheer train behind the legs (from the source's last rows down) is its own layer,
+    # under the legs; the skirt's back layers above it stay in skirt_back
+    train = poly_mask("train_zone")
+    M["skirt_back"] = (poly_mask("skirt_back_R") | poly_mask("skirt_back_L") | poly_mask("skirt_back_mid")) \
+        & not_leg & ~train
 
     yy = np.arange(H)[:, None]
     xx = np.arange(W)[None, :]
