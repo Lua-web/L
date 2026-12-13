@@ -4,7 +4,10 @@ front hair locks). Coordinates are in the 3x upscaled image (2880x3840).
 Each crop is encoded once; each job gives positive points, negative points and/or
 a box. Output: masks/<name>.png (8-bit, 255 = inside) at full upscaled size.
 
-usage: python3 sam_jobs.py UPSCALED.png OUT_DIR [only_name ...]
+Jobs on crops below row 3400 belong to the full-body frame (2880x6840, LOWER); the rest were made
+on the bust frame (2880x3840) and are run on it.
+
+usage: python3 sam_jobs.py UPSCALED.png OUT_DIR [--bust | --lower] [only_name ...]
 """
 import os
 import sys
@@ -82,6 +85,32 @@ JOBS = {
         ("leg_L", dict(pos=[(1700, 3500), (1800, 3750), (1600, 3800)], neg=[(1450, 3500), (2100, 3600)])),
         ("garter", dict(bbox=(900, 3560, 1460, 3830), pos=[(1050, 3650), (1350, 3650), (1170, 3720)])),
     ],
+    # ---- lower body (full-body frame, rows below the bust frame's 3840)
+    # the short outer sheer layers that end in curled hems over the long back train
+    (0, 3400, 1300, 4300): [
+        ("outer_R", dict(pos=[(450, 3800), (400, 3780), (520, 3840), (690, 3915), (800, 3740), (500, 3650)],
+                         neg=[(450, 4000), (500, 4060), (700, 4060), (830, 3960), (960, 3800), (150, 3900)])),
+    ],
+    (1580, 3400, 2880, 4300): [
+        ("outer_L", dict(pos=[(2000, 3700), (2200, 3750), (2350, 3780), (2250, 3830), (2310, 3870)],
+                         neg=[(1900, 3800), (2100, 3950), (2270, 3990), (1850, 4000), (2650, 3900)])),
+    ],
+    (850, 3600, 2050, 6150): [
+        ("leg_low_R", dict(pos=[(1255, 3900), (1250, 4300), (1255, 4700), (1230, 5100), (1230, 5500), (1236, 5850)],
+                           neg=[(1050, 4600), (1440, 5200), (1640, 4800), (1236, 6120)])),
+        ("leg_low_L", dict(pos=[(1630, 3900), (1630, 4300), (1605, 4700), (1645, 5100), (1640, 5500), (1628, 5850)],
+                           neg=[(1850, 4600), (1440, 5200), (1240, 4800), (1628, 6120)])),
+    ],
+    (900, 5880, 2000, 6700): [
+        ("sock_R", dict(pos=[(1180, 6075), (1240, 6080), (1300, 6070)],
+                        neg=[(1240, 6010), (1240, 6150), (1080, 6200)])),
+        ("sock_L", dict(pos=[(1580, 6070), (1640, 6075), (1700, 6065)],
+                        neg=[(1630, 6010), (1630, 6150), (1790, 6200)])),
+        ("shoe_R", dict(pos=[(1237, 6440), (1150, 6450), (1300, 6350), (1240, 6200), (1200, 6300)],
+                        neg=[(1240, 6010), (1240, 6075), (1000, 6400), (1450, 6400), (1240, 6620)])),
+        ("shoe_L", dict(pos=[(1630, 6440), (1720, 6450), (1560, 6350), (1640, 6200), (1660, 6300)],
+                        neg=[(1630, 6010), (1630, 6075), (1450, 6400), (1900, 6400), (1650, 6620)])),
+    ],
     (850, 380, 1250, 860): [
         ("hairflowers", dict(bbox=(925, 415, 1165, 820), pos=[(1080, 490), (1010, 610), (985, 760)],
                              neg=[(880, 480), (1200, 650)])),
@@ -131,15 +160,22 @@ JOBS = {
 }
 
 
+LOWER_Y0 = 3400
+
+
 def main():
     upscaled, out_dir = sys.argv[1], sys.argv[2]
-    only = set(sys.argv[3:])
+    which = {"--bust": False, "--lower": True}
+    part = next((which[a] for a in sys.argv[3:] if a in which), None)
+    only = {a for a in sys.argv[3:] if a not in which}
     os.makedirs(out_dir, exist_ok=True)
     U = np.asarray(Image.open(upscaled).convert("RGB"))
     H, W = U.shape[:2]
     sam = SAM()
     for box, jobs in JOBS.items():
         if only and not any(n in only for n, _ in jobs):
+            continue
+        if part is not None and (box[1] >= LOWER_Y0) != part:
             continue
         sam.set_image(U, box)
         x0, y0, x1, y1 = box

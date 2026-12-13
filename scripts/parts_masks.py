@@ -7,7 +7,8 @@ Every pixel with alpha > 0 gets exactly one layer: the top-most layer (in PSD
 order) whose mask contains it. Pixels no mask claims fall back to zone rules
 (skin colour -> nearby skin part, inside garment outlines -> that garment,
 anything else -> back hair, split by zones).
-Coordinates are in the 2880x3840 upscaled frame.
+Coordinates are in the 2880x6840 upscaled full-body frame (the bust frame of v3, 2880x3840,
+is its top; the lower body below row 3700 was added from source/05_extended_lower_body_960x2280.png).
 """
 import json
 import os
@@ -67,9 +68,16 @@ BASE_LAYERS = [
     ("body", "몸", "Body", "몸"),
     ("skirt_front", "의상프릴_하", "Frill_Lower", "스커트"),
     ("skirt_back", "스커트_뒷자락", "Skirt_Back", "스커트"),
+    ("shoe_L", "신발_L", "Shoe_L", "다리"),
+    ("shoe_R", "신발_R", "Shoe_R", "다리"),
+    ("sock_L", "발목프릴_L", "AnkleFrill_L", "다리"),
+    ("sock_R", "발목프릴_R", "AnkleFrill_R", "다리"),
     ("garter", "가터", "Acc_Garter", "다리"),
-    ("leg_L", "다리_L", "Leg_L", "다리"),
-    ("leg_R", "다리_R", "Leg_R", "다리"),
+    ("leg_L", "허벅지_L", "Thigh_L", "다리"),
+    ("leg_R", "허벅지_R", "Thigh_R", "다리"),
+    ("calf_L", "종아리_L", "Calf_L", "다리"),
+    ("calf_R", "종아리_R", "Calf_R", "다리"),
+    ("skirt_train", "스커트_긴뒷자락", "Skirt_Train", "스커트_뒤"),
     ("back_up", "뒷머리_상", "BackHair_Upper", "뒷머리"),
     ("back_mid_L", "뒷머리_중_L", "BackHair_Mid_L", "뒷머리"),
     ("back_mid_R", "뒷머리_중_R", "BackHair_Mid_R", "뒷머리"),
@@ -122,8 +130,10 @@ LAYERS = _final_layers()            # what the PSD contains
 IDX = {k: i + 1 for i, (k, *_) in enumerate(LAYERS)}
 HAIR_KEYS = {k for parts in HAIR_PARTS.values() for k, *_ in parts} | {"ahoge"}
 
-H, W = 3840, 2880
+H, W = 6840, 2880
 CX = 1450  # body centre line (x) in the upscaled frame
+KNEE_Y = 4600   # thigh / calf cut (narrowest point of both legs between thigh and calf)
+LOWER_Y = 3760  # below this row there is no hair: leftovers go to the lower-body parts
 
 # ---------------------------------------------------------------- polygons
 POLY = {
@@ -181,7 +191,9 @@ POLY = {
                   (1140, 1050)],
     "neck_zone": [(1300, 1130), (1700, 1130), (1720, 1460), (1280, 1460)],
     "body_zone": [(840, 1420), (2080, 1420), (2080, 1900), (840, 1900)],
-    "leg_zone": [(870, 3300), (2000, 3300), (2000, 3840), (870, 3840)],
+    "leg_zone": [(870, 3300), (2000, 3300), (2000, 6150), (870, 6150)],
+    # long sheer back train hanging behind the legs (below the short outer layers' curled hems)
+    "train_zone": [(250, 3700), (2450, 3700), (2450, 5750), (250, 5750)],
 }
 
 
@@ -192,8 +204,13 @@ def poly_mask(name, shape=(H, W)):
 
 
 def load(d, name):
+    """SAM mask at frame size; masks made on the shorter bust frame are padded below."""
     p = os.path.join(d, name + ".png")
-    return (np.asarray(Image.open(p)) > 127) if os.path.exists(p) else np.zeros((H, W), bool)
+    out = np.zeros((H, W), bool)
+    if os.path.exists(p):
+        m = np.asarray(Image.open(p)) > 127
+        out[:m.shape[0], :m.shape[1]] = m[:H, :W]
+    return out
 
 
 def clean(m, close=0, open_=0, fill=False, min_area=0):
@@ -231,6 +248,7 @@ def sheer_mask(mask_dir):
     m |= ribbon_tail(g)
     m |= clean(g("skirt_front"), close=31, min_area=5000) & poly_mask("skirt_zone")
     m |= poly_mask("skirt_back_R") | poly_mask("skirt_back_L") | poly_mask("skirt_back_mid")
+    m |= poly_mask("train_zone")
     return m
 
 
@@ -540,27 +558,49 @@ def main():
     not_leg = ~skin & ~legs_sam & ~clean(g("garter"), close=7)
     sk = clean(g("skirt_front"), close=31, min_area=5000)
     M["skirt_front"] = ((clean(sk, fill=True) | sk) & poly_mask("skirt_zone")) | (poly_mask("skirt_hem") & not_leg)
-    M["skirt_back"] = (poly_mask("skirt_back_R") | poly_mask("skirt_back_L") | poly_mask("skirt_back_mid")) & not_leg
+    # short outer sheer layers (curled hems) stay in skirt_back; the long train behind the
+    # legs below them is its own layer, under the legs
+    outer = clean(g("outer_R") | g("outer_L"), close=5, min_area=2000)
+    train = poly_mask("train_zone") & ~outer
+    M["skirt_back"] = (poly_mask("skirt_back_R") | poly_mask("skirt_back_L") | poly_mask("skirt_back_mid")
+                       | (outer & poly_mask("train_zone"))) & not_leg & ~train
 
+    yy = np.arange(H)[:, None]
+    xx = np.arange(W)[None, :]
+    for s in ("R", "L"):
+        sock = clean(g("sock_" + s), close=5)
+        M["shoe_" + s] = clean(g("shoe_" + s), close=9, fill=True) & ~sock
+        M["sock_" + s] = sock
     M["garter"] = clean(g("garter"), close=7)
     legz = poly_mask("leg_zone")
-    legs = (clean(g("leg_R") | g("leg_L"), close=9) | (legz & skin)) & legz
-    xx = np.arange(W)[None, :]
-    M["leg_R"] = legs & (xx < 1455)
-    M["leg_L"] = legs & (xx >= 1455)
+    low_R, low_L = clean(g("leg_low_R"), close=9), clean(g("leg_low_L"), close=9)
+    legs = (clean(g("leg_R") | g("leg_L"), close=9) | low_R | low_L | (legz & skin)) & legz
+    # bust frame: split at x 1455 (the thighs touch); below it the gap between the legs
+    side_R = np.where(yy < 3840, xx < 1455, (xx < 1432) | low_R) & ~low_L
+    M["leg_R"] = legs & side_R & (yy < KNEE_Y)
+    M["leg_L"] = legs & ~side_R & (yy < KNEE_Y)
+    M["calf_R"] = legs & side_R & (yy >= KNEE_Y)
+    M["calf_L"] = legs & ~side_R & (yy >= KNEE_Y)
+    M["skirt_train"] = train
 
     # back hair zones (fallback for everything unclaimed)
     yy = np.arange(H)[:, None]
     M["back_up"] = yy < 1480
     M["back_mid_R"] = (yy >= 1480) & (yy < 2560) & (xx < CX)
     M["back_mid_L"] = (yy >= 1480) & (yy < 2560) & (xx >= CX)
-    M["back_low_R"] = (yy >= 2560) & (xx < CX)
-    M["back_low_L"] = (yy >= 2560) & (xx >= CX)
+    M["back_low_R"] = (yy >= 2560) & (yy < LOWER_Y) & (xx < CX)
+    M["back_low_L"] = (yy >= 2560) & (yy < LOWER_Y) & (xx >= CX)
 
     label = np.zeros((H, W), np.uint8)
     for k, *_ in BASE_LAYERS:
         m = M[k] & fg & (label == 0)
         label[m] = BIDX[k]
+    # lower body: whatever no mask claimed (anti-aliased rims, stray specks) -> nearest lower part
+    lower_set = [BIDX[k] for k in ("skirt_back", "shoe_L", "shoe_R", "sock_L", "sock_R", "garter", "leg_L",
+                                   "leg_R", "calf_L", "calf_R", "skirt_train")]
+    left = fg & (label == 0) & (yy >= LOWER_Y)
+    if left.any():
+        label[left] = nearest_label(label, left, lower_set)[left]
 
     # hair pixels on the face that no front-hair mask caught -> nearest of
     # bangs / side hair / face

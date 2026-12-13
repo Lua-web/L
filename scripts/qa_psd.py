@@ -140,29 +140,44 @@ def main():
     # background; whole figure + 3x zooms of edges with faint wisps (canvas coordinates)
     dark = np.array([0.15, 0.12, 0.2], np.float32)
     rgb = comp[..., :3] * comp[..., 3:4] + dark * (1 - comp[..., 3:4])
-    full = Image.fromarray((rgb[240:240 + 3300] * 255).astype(np.uint8))
+    full = Image.fromarray((rgb[240:] * 255).astype(np.uint8))
     full = full.resize((full.width // 4, full.height // 4), Image.LANCZOS)
-    boxes = [("오른쪽 머리 끝 잔털", (2180, 1530, 2400, 1680)), ("가닥 사이 틈", (2340, 1780, 2500, 2120)),
-             ("머리 다발 끝", (2560, 1940, 2770, 2230)),
-             ("왼쪽 컬 안쪽", (220, 2740, 420, 2940)), ("소매 끝·손목 아래", (450, 3460, 680, 3660)),
-             ("소매 테두리", (2680, 3230, 2840, 3350))]
-    tiles = []
-    for t, (x0, y0, x1, y1) in boxes:
-        z = Image.fromarray((rgb[y0:y1, x0:x1] * 255).astype(np.uint8))
-        z = z.resize((z.width * 3 // 2, z.height * 3 // 2), Image.NEAREST)
-        canvas = Image.new("RGB", (z.width, z.height + 50), "white")
-        canvas.paste(z, (0, 50))
-        ImageDraw.Draw(canvas).text((8, 8), t, fill=(0, 0, 0), font=font)
-        tiles.append(canvas)
-    col_w = max(t.width for t in tiles)
-    col = Image.new("RGB", (col_w, sum(t.height + 10 for t in tiles)), "white")
-    y = 0
-    for t in tiles:
-        col.paste(t, (0, y))
-        y += t.height + 10
-    sheet = Image.new("RGB", (full.width + 10 + col_w, max(full.height, col.height)), "white")
+    bust = [("오른쪽 머리 끝 잔털", (2180, 1530, 2400, 1680)), ("가닥 사이 틈", (2340, 1780, 2500, 2120)),
+            ("머리 다발 끝", (2560, 1940, 2770, 2230)),
+            ("왼쪽 컬 안쪽", (220, 2740, 420, 2940)), ("소매 끝·손목 아래", (450, 3460, 680, 3660)),
+            ("소매 테두리", (2680, 3230, 2840, 3350))]
+    lower = [("가터 별 장식", (1220, 3900, 1420, 4100)), ("뒷자락 왼쪽 밑단", (450, 5620, 710, 5860)),
+             ("뒷자락 오른쪽 끝", (2240, 5300, 2480, 5560)), ("발목 프릴", (1180, 6220, 1440, 6420)),
+             ("구두 앞코·굽", (1120, 6600, 1400, 6870))]
+
+    def column(boxes):
+        tiles = []
+        for t, (x0, y0, x1, y1) in boxes:
+            if y1 > rgb.shape[0]:
+                continue
+            z = Image.fromarray((rgb[y0:y1, x0:x1] * 255).astype(np.uint8))
+            z = z.resize((z.width * 3 // 2, z.height * 3 // 2), Image.NEAREST)
+            canvas = Image.new("RGB", (z.width, z.height + 50), "white")
+            canvas.paste(z, (0, 50))
+            ImageDraw.Draw(canvas).text((8, 8), t, fill=(0, 0, 0), font=font)
+            tiles.append(canvas)
+        if not tiles:
+            return None
+        col = Image.new("RGB", (max(t.width for t in tiles), sum(t.height + 10 for t in tiles)), "white")
+        y = 0
+        for t in tiles:
+            col.paste(t, (0, y))
+            y += t.height + 10
+        return col
+
+    cols = [c for c in (column(bust), column(lower)) if c is not None]
+    sheet = Image.new("RGB", (full.width + sum(c.width + 10 for c in cols),
+                              max([full.height] + [c.height for c in cols])), "white")
     sheet.paste(full, (0, 0))
-    sheet.paste(col, (full.width + 10, 0))
+    x = full.width + 10
+    for c in cols:
+        sheet.paste(c, (x, 0))
+        x += c.width + 10
     sheet.save(os.path.join(out_dir, f"preview_edge_check_{tag}.png"))
     json.dump(res, open(os.path.join(out_dir, "qa_psd_readback.json"), "w"), ensure_ascii=False, indent=1)
     print(json.dumps(res, ensure_ascii=False, indent=1))
