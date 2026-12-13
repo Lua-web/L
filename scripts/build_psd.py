@@ -61,7 +61,7 @@ DILATE_EXT = {  # extent = own pixels dilated by n px (inside upper layers)
 # thin line art / small accessories get no underpaint
 NO_UNDER = {"brow_L", "brow_R", "crease_L", "crease_R", "lashup_L", "lashup_R", "lashlow_L", "lashlow_R",
             "hilite_L", "hilite_R", "mouth", "earring_L", "earring_R", "moonpin", "ahoge", "neckbow", "waistbow",
-            "cuff_L", "cuff_R", "chain_L", "chain_R"}
+            "cuff_L", "cuff_R", "chain_L", "chain_R", "anklebow_L", "anklebow_R", "toe_L", "toe_R", "garter_charm"}
 SKIRT_REACH = {"skirt_panel": 140, "skirt_side_L": 150, "skirt_side_R": 150, "skirt_under_L": 160,
                "skirt_under_R": 160, "skirt_back_L": 150, "skirt_back_R": 150}
 HAIR = set(HAIR_KEYS)
@@ -206,6 +206,95 @@ def main():
         src &= lum[PY0:PY1] > cv2.blur(lum[PY0:PY1], (25, 25)) - 0.06
         pair_fill[pre] = propagate(C[PY0:PY1], src.astype(np.float32))
 
+    # what the small accessories (they swing on their own) cover goes on in the layers under them:
+    #  - toe ornament: the shoe below the shoe's opening line, which is fitted through the visible
+    #    shoe / instep boundary on both sides of the ornament (the instep skin above it is the calf's 70 px)
+    #  - ankle bow: the sock frill's rows run on sideways (up to 30 px, thin streaks opened away) under the
+    #    knot; the calf, in the rows of the frill and the bow, fills the leg's outline (row span of the calf
+    #    and the straps on it, bridged over the frill rows) and nothing outside it -- no skin out under the
+    #    loops / tails or the frill's ruffle
+    #  - garter charm: the band and ruffle closed under the knot and chain (the thigh is leg_R's polygon)
+    under_acc, calf_cut, shoe_top = {}, {}, {}
+    for s_ in "LR":
+        toe = label == IDX["toe_" + s_]
+        ys_, xs_ = np.nonzero(toe)
+        ty0, ty1, tx0, tx1 = ys_.min(), ys_.max(), xs_.min(), xs_.max()
+        win = np.zeros((H, W), bool)
+        win[ty0 - 60:ty1 + 60, tx0 - 120:tx1 + 120] = True
+        edge = (label == IDX["shoe_" + s_]) & np.roll(label == IDX["calf_" + s_], 1, axis=0) & win
+        ey, ex = np.nonzero(edge)
+        top = np.polyval(np.polyfit(ex, ey, 2), xx[0])
+        shoe_top[s_] = top
+        under_acc["shoe_" + s_] = toe & (yy >= top[None, :])
+        bow = label == IDX["anklebow_" + s_]
+        sock = label == IDX["sock_" + s_]
+        ext_ = cv2.dilate(sock.astype(np.uint8), np.ones((1, 61), np.uint8)) & bow.astype(np.uint8)
+        under_acc["sock_" + s_] = cv2.morphologyEx(ext_, cv2.MORPH_OPEN, cv2.getStructuringElement(
+            cv2.MORPH_ELLIPSE, (9, 9))).astype(bool)
+        calf = label == IDX["calf_" + s_]
+        shoe_ = label == IDX["shoe_" + s_]
+        ys_ = np.nonzero((bow | sock).any(1))[0]
+        by0, by1 = ys_.min(), ys_.max()
+        lo = np.full(by1 - by0 + 1, np.nan)
+        hi = np.full(by1 - by0 + 1, np.nan)
+        for j_, y_ in enumerate(range(by0, by1 + 1)):
+            r_ = np.nonzero(calf[y_] | shoe_[y_])[0]   # the straps lie on the leg
+            if len(r_) and not sock[y_].any():
+                lo[j_], hi[j_] = r_.min(), r_.max()
+        ok = ~np.isnan(lo)
+        ix = np.arange(len(lo))
+        lo = ndi.minimum_filter1d(np.interp(ix, ix[ok], lo[ok]), 31)
+        hi = ndi.maximum_filter1d(np.interp(ix, ix[ok], hi[ok]), 31)
+        span = np.zeros((H, W), bool)
+        for j_, y_ in enumerate(range(by0, by1 + 1)):
+            span[y_, int(lo[j_]) - 2:int(hi[j_]) + 3] = True
+        rows = (yy >= by0) & (yy <= by1)
+        under_acc["calf_" + s_] = span & (sock | bow)
+        calf_cut["calf_" + s_] = rows & ~span
+    gc = label == IDX["garter_charm"]
+    under_acc["garter"] = cv2.morphologyEx((label == IDX["garter"]).astype(np.uint8), cv2.MORPH_CLOSE,
+                                           cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (61, 61))).astype(bool) & gc
+    # their colour: what shows on both sides of the accessory, carried across it along the drawn lines --
+    # the garter row by row (band and ruffle run across), the shoe along its opening line (rim band, then
+    # the white vamp). The sources keep 2 px off the accessory (its outline, the light ringing) and are
+    # averaged over 9 px along each line, the result softened across the lines (sigma 2 px) so single rows
+    # do not streak; a smooth spread from the nearest pixels instead makes a pale blob that breaks the band.
+    acc_ids = [IDX[k] for k in ("anklebow_L", "anklebow_R", "toe_L", "toe_R", "garter_charm")]
+    near_acc = cv2.dilate(np.isin(label, acc_ids).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+
+    def across(part, acc, top, pad_y, pad_x):
+        ys_, xs_ = np.nonzero(acc)
+        fy0, fy1 = max(ys_.min() - pad_y, 0), min(ys_.max() + pad_y + 1, H)
+        fx0, fx1 = max(xs_.min() - pad_x, 0), min(xs_.max() + pad_x + 1, W)
+        xs = np.arange(fx0, fx1)
+        tops = np.round(top[fx0:fx1]).astype(int)
+        valid = part & (A > 0.99) & ~near_acc
+        out = np.zeros((fy1 - fy0, fx1 - fx0, 3), np.float32)
+        got = np.zeros((fy1 - fy0, fx1 - fx0), bool)
+        t_of = yy[fy0:fy1, fx0:fx1] - tops[None, :]
+        for t in range(int(t_of.min()), int(t_of.max()) + 1):
+            ys = np.clip(tops + t, 0, H - 1)
+            v = valid[ys, xs]
+            if v.sum() < 2 or not (v[:len(v) // 2].any() and v[len(v) // 2:].any()):
+                continue                    # needs the part on both sides
+            vf = v.astype(np.float32)
+            den = np.convolve(vf, np.ones(9, np.float32), "same")
+            col = C[ys, xs] * vf[:, None]
+            col = np.stack([np.convolve(col[:, ch], np.ones(9, np.float32), "same") for ch in range(3)], 1)
+            col /= np.maximum(den, 1e-6)[:, None]
+            row = np.stack([np.interp(xs, xs[v], col[v, ch]) for ch in range(3)], 1)
+            hit = t_of == t
+            out[hit] = np.broadcast_to(row[None], hit.shape + (3,))[hit]
+            got |= hit
+        gw = cv2.GaussianBlur(got.astype(np.float32), (1, 13), 0.1, sigmaY=2.0)
+        out = cv2.GaussianBlur(out * got[..., None], (1, 13), 0.1, sigmaY=2.0) / np.maximum(gw, 1e-6)[..., None]
+        want = cv2.dilate(acc.astype(np.uint8), np.ones((11, 11), np.uint8)).astype(bool)[fy0:fy1, fx0:fx1]
+        return fy0, fy1, fx0, fx1, got & want, out
+
+    acc_fill = {"garter": across(label == IDX["garter"], gc, np.zeros(W), 6, 40)}
+    for s_ in "LR":
+        acc_fill["shoe_" + s_] = across(label == IDX["shoe_" + s_], label == IDX["toe_" + s_], shoe_top[s_], 6, 90)
+
     layers = {}   # key -> (rgba float32 HxWx4 crop, (x0,y0))
     report = {}
     for k, ko, en, grp in LAYERS:
@@ -251,6 +340,10 @@ def main():
             n = DILATE_EXT[k]
             ext |= cv2.dilate(core.astype(np.uint8),
                               cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * n + 1, 2 * n + 1))).astype(bool)
+        if k in calf_cut:
+            ext &= ~calf_cut[k]
+        if k in under_acc:
+            ext |= under_acc[k]
         ring = cv2.dilate(core.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
         under = (ext | ring) & upper & ~core
         if k == "back_top":   # behind the whole head too (head turns)
@@ -316,11 +409,20 @@ def main():
                     keep[1:] = st_[1:, cv2.CC_STAT_AREA] >= 3000   # ignore stray islands
                     if keep.any():
                         src = keep[lab_]
+                if (src & ~near_acc[sl]).sum() >= 30:
+                    src &= ~near_acc[sl]     # not the light ringing / shadow round a small accessory
                 if src.sum() < 30:
                     src = c_core & (A[sl] > 0.5)
                 if src.sum() < 5:      # nothing of its own visible: borrow the local colours
                     src = (A[sl] > 0.99)
                 fillc = propagate(C[sl], src.astype(np.float32))
+                if k in acc_fill:
+                    fy0, fy1, fx0, fx1, fm, fc = acc_fill[k]
+                    oy0, oy1, ox0, ox1 = max(fy0, y0), min(fy1, y1), max(fx0, x0), min(fx1, x1)
+                    if oy1 > oy0 and ox1 > ox0:
+                        m_ = fm[oy0 - fy0:oy1 - fy0, ox0 - fx0:ox1 - fx0]
+                        dst = fillc[oy0 - y0:oy1 - y0, ox0 - x0:ox1 - x0]
+                        dst[m_] = fc[oy0 - fy0:oy1 - fy0, ox0 - fx0:ox1 - fx0][m_]
             rgba[..., :3][c_under] = fillc[c_under]
             rgba[..., :3][beh[sl]] = C[sl][beh[sl]]
             # soft 1 px outer edge on the underpaint so it never shows a jagged rim
@@ -497,7 +599,8 @@ def make_previews(layers, comp, label, out_dir, hidden, tag="v3"):
                                               "ahoge"} | {k for k in HAIR if k.startswith(("bangs_", "side_"))}))),
         ("의상·소매 숨김", small_img(render({"cuff_L", "band_L", "sleeve_L", "cuff_R", "band_R", "sleeve_R",
                                        "waistbow", "frill_up", "top", "garter",
-                                       "neckbow", "choker", "sock_L", "sock_R", "shoe_L", "shoe_R", "chain_L", "chain_R"}
+                                       "neckbow", "choker", "sock_L", "sock_R", "shoe_L", "shoe_R", "chain_L", "chain_R",
+                                       "anklebow_L", "anklebow_R", "toe_L", "toe_R", "garter_charm"}
                                       | {k for k, *_ in LAYERS if k.startswith("skirt_")}
                                       | {k for k in HAIR if k.startswith("side_")}))),
         ("몸·팔·다리 아래 뒷머리만", small_img(render({k for k, *_ in LAYERS if not k.startswith("back_")}))),
