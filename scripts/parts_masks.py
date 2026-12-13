@@ -192,9 +192,10 @@ POLY = {
     "neck_zone": [(1300, 1130), (1700, 1130), (1720, 1460), (1280, 1460)],
     "body_zone": [(840, 1420), (2080, 1420), (2080, 1900), (840, 1900)],
     "leg_zone": [(870, 3300), (2000, 3300), (2000, 6150), (870, 6150)],
-    # the long layered sheer train hanging behind the legs (step 9 of extend_lower_body.py: rows >= 1262 of
-    # the 960 px frame, x 66-874, hem down to row ~1977)
-    "train_zone": [(150, 3700), (2730, 3700), (2730, 6000), (150, 6000)],
+    # the long layered sheer train hanging behind and beside the legs (step 9 of extend_lower_body.py:
+    # rows >= 1262 of the 960 px frame, x 60-900, its outer tips down to row ~2100); the feet left out
+    "train_zone": [(150, 3700), (2730, 3700), (2730, 6330), (1900, 6330), (1900, 5990), (980, 5990),
+                   (980, 6330), (150, 6330)],
 }
 
 

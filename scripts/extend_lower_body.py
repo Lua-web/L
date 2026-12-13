@@ -24,10 +24,11 @@ CPU, DPM++ (Karras) 24 steps, CFG 7:
             the light rim the model left around the shoes set to background
   8 tidy    the see-through gap on the right side of the train tinted like the left outer panel;
             the border of the feet crop, the glow and the pale rim round the ankles flattened to background
-  9 restyle the train and the shoes redrawn to match the dress above and the reference sheets: a sheer
-            white-and-lavender layered train with gold-edged hems, pale pumps with a crossed lavender
-            ribbon and an ankle bow (lower_restyle.py, which can also run step 9 alone on a saved
-            8_tidy.png)
+  9 restyle the train and the shoes redrawn after the reference sheets: sheer tiers cascading beside and
+            behind the legs (deep periwinkle at the back, lavender and white chiffon in front) with pointed
+            handkerchief hems, gold hem lines, sparkles and gold chains with star charms; white platform
+            heels with an ankle strap and a big pale lavender bow over white frilled socks
+            (lower_restyle.py, which can also run step 9 alone on a saved 8_tidy.png)
 
 usage: python3 extend_lower_body.py MODEL_DIR SOURCE.jpg OUT.png [WORK_DIR]
 """
