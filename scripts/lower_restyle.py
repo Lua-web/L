@@ -24,6 +24,8 @@ in a bow, a gold star on the toe). Both are redrawn here on top of the step-8 fr
                    towards pale white-lavender, so the cut-out's background flood stops at the train's edge;
                    the light rim outside the hem trim, and the light strip beside the legs below the hem,
                    are flattened to background
+  9g hem ends       where the hem passes behind a leg, its trim line is carried on to the leg's outline
+                   (hand-picked list HEM_ENDS); the old frill tip left loose by the new shoes is cleared
 
 usage (step 9 alone, from a saved step-8 frame):
   python3 lower_restyle.py MODEL_DIR SOURCE.jpg STEP8.png OUT.png [WORK_DIR]
@@ -325,6 +327,37 @@ def train_lift(img, legs):
     return np.clip(out + 0.5, 0, 255).astype(np.uint8), inside
 
 
+# where the hem passes behind a leg the model let its trim line stop 1-10 px short of the leg's outline
+# and left the cloth there hanging 2-5 rows lower, fading out without a line: on the cut-out a small
+# step or a soft grey bump at each of the four junctions. Hand-picked list (like cutout.py's FINISH):
+# columns x0..x1 (between the line's end and the leg outline) take the trim's profile from column
+# `ref` over rows y0..y1, and rows y1+1..y2 below it become the background.
+HEM_ENDS = (
+    # x0,  x1, ref,   y0,   y1,   y2
+    (387, 390, 386, 1944, 1953, 1958),      # left leg, outer side (white trim + line)
+    (435, 440, 442, 1919, 1923, 1928),      # left leg, inner side
+    (513, 522, 511, 1934, 1938, 1943),      # right leg, inner side (the line fades out from x 513)
+    (563, 567, 568, 1940, 1945, 1950),      # right leg, outer side
+)
+
+
+# the step-8 frill's left tip beside the viewer's left ankle hung on the old boot's ribbon loop; with the
+# new pumps it floats loose in the background (the cut-out drops it as a detached piece) -> background
+STRAY = ((370, 388, 2015, 2022),)          # x0, x1, y0, y1 (inclusive)
+
+
+def hem_ends(img):
+    """9g: carry the hem trim on to the leg outline at the four junctions (HEM_ENDS) and clear the
+    loose frill tip (STRAY)."""
+    out = img.copy()
+    for x0, x1, ref, y0, y1, y2 in HEM_ENDS:
+        out[y0:y1 + 1, x0:x1 + 1] = img[y0:y1 + 1, ref:ref + 1]
+        out[y1 + 1:y2 + 1, x0:x1 + 1] = T.astype(np.uint8)
+    for x0, x1, y0, y1 in STRAY:
+        out[y0:y1 + 1, x0:x1 + 1] = T.astype(np.uint8)
+    return out
+
+
 # ------------------------------------------------------------------ 9d-9e shoes
 FRILL_Y = 2028          # bottom of the sock frill
 TOE_Y = 2124            # the toe box starts here (the old shoe's vamp line)
@@ -530,7 +563,7 @@ def restyle(sd, cur, src, save=lambda n, a: None):
     save("9d_shoes_guide.png", sg)
     out = shoes_pass(sd, sg, region, new, frill)             # 9e
     save("9e_shoes.png", out)
-    return train_lift(out, legs_g)[0]                        # 9f
+    return hem_ends(train_lift(out, legs_g)[0])              # 9f, 9g
 
 
 def main():
