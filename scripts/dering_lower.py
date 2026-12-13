@@ -6,10 +6,11 @@ it is (e.g. 209,211,244 for 199,201,240). The cut-out's background flood stops a
 those pixels became its soft edge and showed as a pale, ragged fringe outside the outline on a dark
 background.
 The lower body of source/05 has an exactly flat background (steps 8-9 set it to the background
-colour), so it says where the ringing is: an upscaled pixel whose source pixel is the background
-colour, with no lighter drawn pixel (cloth, skin) next to it, is background; if it came out lighter
-than the background (and close to it), it is set to the background colour. Darker pixels there are
-the line's own anti-aliasing and stay. Rows above Y0 (the reviewed bust frame) are not touched.
+colour), so it says where the ringing is: where the source pixel is the background colour, or the
+outer pixel of a line against it (next to the background, darker in every channel), with no lighter
+drawn pixel (cloth, skin) next to it, nothing can upscale lighter than the background; an upscaled pixel there
+that came out lighter (and close to it) is set to the background colour. Darker pixels are the line's
+own anti-aliasing and stay. Rows above Y0 (the reviewed bust frame) are not touched.
 
 usage: python3 dering_lower.py SRC.png UPSCALE.png OUT.png Y0 [SCALE]
 """
@@ -23,10 +24,15 @@ T = np.array((199, 201, 240), np.int16)       # background colour of source/05's
 
 def dering(up, src, y0, scale=3, cap=30):
     s = src.astype(np.int16)
-    bg = (s == T).all(2)
-    light = (s - T).mean(2) > 2                     # drawn content lighter than the background
+    ds = s - T
+    # background, or the outer pixel of a line against it (next to a background pixel and darker than
+    # the background in every channel): nothing in it can upscale lighter than the background
+    bg = (ds == 0).all(2)
+    near_bg = cv2.dilate(bg.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    dark = bg | (near_bg & (ds <= 0).all(2))
+    light = ds.mean(2) > 6                          # drawn content lighter than the background (cloth, skin)
     near_light = cv2.dilate(light.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
-    ok = np.repeat(np.repeat(bg & ~near_light, scale, 0), scale, 1)[:up.shape[0], :up.shape[1]]
+    ok = np.repeat(np.repeat(dark & ~near_light, scale, 0), scale, 1)[:up.shape[0], :up.shape[1]]
     d = up.astype(np.int16) - T
     ring = ok & (d.mean(2) > 0) & (np.abs(d).max(2) < cap)
     ring[:y0] = False
