@@ -574,7 +574,17 @@ def main():
     M["garter"] = clean(g("garter"), close=7)
     legz = poly_mask("leg_zone")
     low_R, low_L = clean(g("leg_low_R"), close=9), clean(g("leg_low_L"), close=9)
-    legs = (clean(g("leg_R") | g("leg_L"), close=9) | low_R | low_L | (legz & skin)) & legz
+    sam_legs = clean(g("leg_R") | g("leg_L"), close=9) | low_R | low_L
+    legs = (sam_legs | (legz & skin)) & legz
+    # in the drawn lower body the train's white-pink trim lines next to the legs are skin-coloured too:
+    # skin pieces there that do not join a SAM leg are not leg (they went to the thigh/calf layers as
+    # islands on the train's hem and inner layer's trim). The bust frame keeps its labels.
+    n, cc, st, _ = cv2.connectedComponentsWithStats(legs.astype(np.uint8), connectivity=8)
+    loose = np.ones(n, bool)
+    loose[np.unique(cc[sam_legs & legs])] = False
+    loose[0] = False
+    loose &= st[:, cv2.CC_STAT_TOP] >= LOWER_Y
+    legs &= ~loose[cc]
     # bust frame: split at x 1455 (the thighs touch); below it the gap between the legs
     side_R = np.where(yy < 3840, xx < 1455, (xx < 1432) | low_R) & ~low_L
     M["leg_R"] = legs & side_R & (yy < KNEE_Y)
