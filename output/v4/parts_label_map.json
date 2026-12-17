@@ -453,7 +453,7 @@
   "en": "Acc_AnkleBow_L",
   "group": "다리",
   "index": 57,
-  "pixels": 50290
+  "pixels": 48847
  },
  {
   "key": "anklebow_R",
@@ -461,7 +461,7 @@
   "en": "Acc_AnkleBow_R",
   "group": "다리",
   "index": 58,
-  "pixels": 50413
+  "pixels": 48869
  },
  {
   "key": "toe_L",
@@ -485,7 +485,7 @@
   "en": "Shoe_L",
   "group": "다리",
   "index": 61,
-  "pixels": 63914
+  "pixels": 63955
  },
  {
   "key": "shoe_R",
@@ -493,7 +493,7 @@
   "en": "Shoe_R",
   "group": "다리",
   "index": 62,
-  "pixels": 64375
+  "pixels": 64383
  },
  {
   "key": "sock_L",
@@ -501,7 +501,7 @@
   "en": "AnkleFrill_L",
   "group": "다리",
   "index": 63,
-  "pixels": 34567
+  "pixels": 34541
  },
  {
   "key": "sock_R",
@@ -509,7 +509,7 @@
   "en": "AnkleFrill_R",
   "group": "다리",
   "index": 64,
-  "pixels": 34608
+  "pixels": 34584
  },
  {
   "key": "garter_charm",
@@ -685,7 +685,7 @@
   "en": "BackHair_R_Outer_Up",
   "group": "뒷머리/뒷머리_R",
   "index": 86,
-  "pixels": 96992
+  "pixels": 97532
  },
  {
   "key": "back_R_out_low",
@@ -693,6 +693,6 @@
   "en": "BackHair_R_Outer_Low",
   "group": "뒷머리/뒷머리_R",
   "index": 87,
-  "pixels": 95573
+  "pixels": 88663
  }
 ]
