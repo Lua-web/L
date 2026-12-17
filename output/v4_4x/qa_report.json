@@ -14,16 +14,16 @@
  ],
  "layers": {
   "back_R_out_low": {
-   "visible": 170452,
+   "visible": 158365,
    "box": [
     467,
     928
    ]
   },
   "back_R_out_up": {
-   "visible": 173995,
+   "visible": 175029,
    "box": [
-    893,
+    909,
     1811
    ]
   },
@@ -175,28 +175,28 @@
    ]
   },
   "sock_R": {
-   "visible": 61677,
+   "visible": 61665,
    "box": [
-    386,
-    282
+    385,
+    281
    ]
   },
   "sock_L": {
-   "visible": 61602,
+   "visible": 61580,
    "box": [
     385,
     281
    ]
   },
   "shoe_R": {
-   "visible": 115118,
+   "visible": 115195,
    "box": [
     363,
     945
    ]
   },
   "shoe_L": {
-   "visible": 114468,
+   "visible": 114584,
    "box": [
     361,
     946
@@ -217,14 +217,14 @@
    ]
   },
   "anklebow_R": {
-   "visible": 90193,
+   "visible": 87597,
    "box": [
     272,
     622
    ]
   },
   "anklebow_L": {
-   "visible": 90007,
+   "visible": 87577,
    "box": [
     272,
     623

@@ -151,6 +151,26 @@ RETOUCH = [
 #     edge the pixels get the coverage of that edge: hair is filled back with the drawn colour, the
 #     gap cleared, so the strand keeps the same width along the whole line. The half-covered edge pixel
 #     takes the colour of its neighbour on the line's side (no light rim of background colour).
+#   ("key", polygon or box, background_rgb, t1): a pocket of the flat background enclosed by the figure and
+#     too narrow for the matte (kept opaque in the background colour). The polygon is drawn along the dark
+#     outlines around the pocket; given a box (x0, y0, x1, y1) instead, the pocket is found: colours below
+#     0.75 t1 from the background's joined to the open background, with the upscaler's lone lighter specks
+#     inside it and the light pixels right beside it, plus 2 px around for the outlines' soft edges. In it:
+#     a colour at least t1 from the background's is figure and stays, unless it sits on the pocket's side
+#     of a line and has under 0.6 of the line's contrast (then it is that line's soft edge). The soft
+#     edges and the pocket's own pixels are unmixed against the most figure-like pixel within 2 px (for
+#     the pocket's pixels only if that is a clear line, 2 t1 or more from the background): alpha = the
+#     projection of the colour on the line's colour minus the background (below 0.08 none), colour = the
+#     line's. Further from a line, or next to a faint smudge only, it is background (no grey specks from
+#     the upscaler's ringing). Fully inside, this replaces what the matte had left there (it half opened
+#     some pockets, leaving light half-opaque pixels); at the polygon's edge and for the figure alpha is
+#     only lowered. Bits left apart from the figure go.
+#   ("slit", left_guide, right_guide, k[, k_right]): a see-through gap between two outlines that part and meet again
+#     (a crescent of background inside the hair). Both outlines' centres are found as for "trace"; the gap
+#     runs from `k` px past the left one's centre to `k` px short of the right one's, `k` taken across the
+#     line (so wider along a row where the line runs at a slant), on 4 sub-rows. From each centre to its
+#     edge the pixels are hair in the drawn colour, the half-covered edge pixel takes its outline's colour,
+#     and where the two edges cross (the tips) there is no gap.
 FINISH = [
     # moon-pin strand: the long gap between it and the lock inside it had a background-coloured blob in its
     # top corner, a ragged inner edge on the thin strand (half-transparent light pixels, a notch, a kink)
@@ -270,6 +290,41 @@ FINISH = [
 ]
 
 
+def line_centres(I, guide, ox=0, oy=0):
+    """Subpixel centre of a dark outline, row by row, near a guide polyline [(x, y), ...]: the darkest
+    local minimum of the (slightly blurred) brightness within 4 px of the guide, refined by a parabola,
+    smoothed along the line (Gaussian, sigma 3 rows). Returns (rows, centres) or None (off the frame,
+    or the line was not found)."""
+    H, W = I.shape[:2]
+    g = np.array(sorted(guide, key=lambda q: q[1]), np.float64) - (ox, oy)
+    ys = np.arange(int(np.ceil(g[0, 1])), int(np.floor(g[-1, 1])) + 1)
+    if ys[0] < 0 or ys[-1] >= H:
+        return None
+    gx = np.interp(ys, g[:, 1], g[:, 0])
+    x0, x1 = max(int(gx.min()) - 8, 1), min(int(gx.max()) + 9, W - 1)
+    Lb = cv2.GaussianBlur(np.ascontiguousarray(I[ys[0]:ys[-1] + 1, x0 - 1:x1 + 1].mean(2)), (0, 0), 0.8)
+    cx = np.full(len(ys), np.nan)
+    for j, x in enumerate(gx):
+        row = Lb[j]
+        win = range(int(round(x)) - 4, int(round(x)) + 5)
+        top = max(row[c - x0 + 1] for c in win)
+        cand = [c for c in win if row[c - x0 + 1] <= row[c - x0] and row[c - x0 + 1] <= row[c - x0 + 2]
+                and row[c - x0 + 1] < top - 0.03]
+        if not cand:
+            continue
+        c = min(cand, key=lambda c: (abs(c - x), row[c - x0 + 1]))
+        a, b, d = row[c - x0], row[c - x0 + 1], row[c - x0 + 2]
+        cx[j] = c + (0.5 * (a - d) / (a - 2 * b + d) if a - 2 * b + d > 1e-6 else 0)
+    ok = ~np.isnan(cx)
+    if ok.sum() < 2:
+        return None
+    cx = np.interp(ys, ys[ok], cx[ok])
+    r = 9                                 # Gaussian, sigma 3 rows; ends extended as straight lines
+    ext = np.concatenate([2 * cx[0] - cx[r:0:-1], cx, 2 * cx[-1] - cx[-2:-r - 2:-1]])
+    ker = np.exp(-0.5 * (np.arange(-r, r + 1) / 3.0) ** 2)
+    return ys, np.convolve(ext, ker / ker.sum(), "valid")
+
+
 def finish(alpha, C, I, ops, ss=4, ox=0, oy=0, reach=14, tooth=4):
     alpha, C = alpha.copy(), C.copy()
     H, W = alpha.shape
@@ -381,35 +436,136 @@ def finish(alpha, C, I, ops, ss=4, ox=0, oy=0, reach=14, tooth=4):
                 else:
                     alpha[y, xs] = np.minimum(alpha[y, xs], cov)
                 touched[y, xs.min():xs.max() + 1] = True
+        elif op[0] == "key":
+            # a pocket of the flat background enclosed by the figure, too narrow for the matte (see the notes
+            # above FINISH): figure = colour at least t1 from the background's; the pocket's pixels and the
+            # outlines' soft edges are unmixed against a clear line within 2 px, further in it is background
+            _, poly, bgc, t1 = op
+            B = np.array(bgc, np.float32) / 255
+            if len(poly) == 4 and np.isscalar(poly[0]):
+                # a box instead of a polygon: the pocket is found -- background-like colours (below 0.75 t1, not
+                # yet transparent) joined to the open background; around it only the outlines' soft edges change
+                x0, y0, x1, y1 = (int(round(v)) for v in (poly[0] - ox, poly[1] - oy, poly[2] - ox, poly[3] - oy))
+                if x0 < 0 or y0 < 0 or x1 > W or y1 > H:
+                    continue
+                sl = np.s_[y0:y1, x0:x1]
+                Ib = I[sl]
+                dist = np.linalg.norm(Ib - B, axis=2)
+                seed = alpha[sl] <= 0.02
+                n_, cc_ = cv2.connectedComponents((seed | (dist < 0.75 * t1)).astype(np.uint8), connectivity=4)
+                keep_ = np.zeros(n_, bool)
+                keep_[np.unique(cc_[seed])] = True
+                keep_[0] = False
+                pocket = keep_[cc_]
+                # lighter specks of the upscaler's inside it belong to it too
+                pocket = (cv2.morphologyEx(pocket.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)) > 0) \
+                    & ((dist < t1) | pocket) & ~seed
+                # and so do light pixels right beside it (the figure's own light colours lie behind an outline)
+                cross = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], np.uint8)
+                pocket |= (cv2.dilate(pocket.astype(np.uint8), cross) > 0) & (dist < t1) & ~seed
+                # and the upscaler's lone specks inside it (lighter than the background, so 'figure' by distance):
+                # 3 of the 4 neighbours open
+                for _ in range(2):
+                    op_ = (pocket | seed).astype(np.float32)
+                    k4 = cv2.filter2D(op_, -1, cross.astype(np.float32), borderType=cv2.BORDER_CONSTANT) - op_
+                    pocket |= (k4 >= 3) & (dist < 0.35) & ~seed
+                cov = cv2.dilate(pocket.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
+            else:
+                pocket = None
+                pts = np.array(poly, np.float64) - (ox, oy)
+                x0, y0 = np.floor(pts.min(0)).astype(int) - 4
+                x1, y1 = np.ceil(pts.max(0)).astype(int) + 5
+                if x0 < 0 or y0 < 0 or x1 > W or y1 > H:
+                    continue
+                m = np.zeros(((y1 - y0) * ss, (x1 - x0) * ss), np.uint8)
+                cv2.fillPoly(m, [np.round((pts - (x0, y0)) * ss).astype(np.int32)], 255)
+                cov = cv2.resize(m.astype(np.float32) / 255, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
+                sl = np.s_[y0:y1, x0:x1]
+                Ib = I[sl]
+                dist = np.linalg.norm(Ib - B, axis=2)
+            h_, w_ = dist.shape
+            # the most figure-like pixel within 2 px: for a pixel at an outline's soft edge, the line's centre
+            dp = np.pad(dist, 2, constant_values=-1)
+            Ip = np.pad(Ib, ((2, 2), (2, 2), (0, 0)))
+            best, F = np.full((h_, w_), -1.0, np.float32), np.zeros_like(Ib)
+            for dy in range(5):
+                for dx in range(5):
+                    dd = dp[dy:dy + h_, dx:dx + w_]
+                    up = dd > best
+                    best[up] = dd[up]
+                    F[up] = Ip[dy:dy + h_, dx:dx + w_][up]
+            FB = F - B
+            a = np.clip(((Ib - B) * FB).sum(2) / np.maximum((FB * FB).sum(2), 1e-6), 0, 1)
+            a[a < 0.08] = 0                       # the background's own faint noise
+            fig = dist >= t1
+            if pocket is not None:
+                fig &= ~pocket
+            a[~fig & (best < 2 * t1)] = 0         # no clear line within 2 px: background (faint smudges go)
+            # a figure pixel on the pocket's side of a clearly darker line is that line's soft edge (a mix of
+            # the line and the background): unmixed too, so it does not stay as an opaque light rim
+            bgside = (~fig & (cov > 0)) if pocket is None else pocket
+            side = cv2.dilate(bgside.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+            soft = fig & side & (dist < 0.6 * best)  # well under the line's own contrast: its soft edge
+            keep = fig & ~soft
+            if pocket is not None:
+                keep |= ~fig & ~pocket            # light colours of the figure around a found pocket stay
+            a[keep] = 1
+            ak = 1 - cov * (1 - a)
+            # fully inside, the estimate replaces what the matte left (where it had half opened the pocket it
+            # left half-opaque pixels in the background's light colour); elsewhere alpha is only lowered
+            redo = (cov >= 0.99) & ~keep
+            new_ = np.where(redo, ak, np.minimum(alpha[sl], ak))
+            # bits left apart from the figure by the unmixing go
+            n_, cc_ = cv2.connectedComponents((new_ > 0).astype(np.uint8), connectivity=8)
+            solid_ = np.zeros(n_, bool)
+            solid_[cc_[new_ >= 0.98]] = True
+            new_[~solid_[cc_] & (cov > 0)] = 0
+            mix = (np.abs(new_ - alpha[sl]) > 1e-3) & (new_ > 0) & ~keep
+            C[sl][mix] = F[mix]
+            alpha[sl] = new_
+            touched[sl] |= cov > 0
+        elif op[0] == "slit":
+            # a see-through gap between two outlines that meet at both ends (a crescent of background inside
+            # the hair): transparent from k px past the left outline's centre to k px short of the right
+            # one's (k across the line: more along a row where the line runs at a slant), from each centre to
+            # its edge opaque in the drawn colour, the half-covered edge pixel in its outline's colour; no gap
+            # where the two edges cross (the outlines merge at the tips)
+            _, gl, gr, *ks = op
+            kl, kr = ks if len(ks) == 2 else ks * 2
+            lcl, lcr = line_centres(I, gl, ox, oy), line_centres(I, gr, ox, oy)
+            if lcl is None or lcr is None:
+                continue
+            nsub = 4
+            edges = []
+            for sd, k, (ys_, cs_) in ((1, kl, lcl), (-1, kr, lcr)):
+                kk = k * np.sqrt(1 + np.gradient(cs_) ** 2)
+                edges.append((ys_, cs_, cs_ + sd * kk))
+            (yl, cl_, el_), (yr, cr_, er_) = edges
+            for y in range(max(yl[0], yr[0]), min(yl[-1], yr[-1]) + 1):
+                t = y + (np.arange(nsub) + 0.5) / nsub - 0.5
+                el, er = np.interp(t, yl, el_), np.interp(t, yr, er_)
+                er = np.maximum(er, el)
+                xs = np.arange(max(int(np.floor(np.interp(y, yl, cl_))), 0),
+                               min(int(np.ceil(np.interp(y, yr, cr_))), W - 1) + 1)
+                if len(xs) == 0:
+                    continue
+                gap = np.clip(np.minimum(xs + 0.5, er[:, None]) - np.maximum(xs - 0.5, el[:, None]), 0, 1).mean(0)
+                cov = 1 - gap
+                cov[cov > 0.98], cov[cov < 0.02] = 1, 0
+                grow = cov > alpha[y, xs] + 1e-3
+                C[y, xs[grow]] = I[y, xs[grow]]
+                part = (cov > 0) & (cov < 1)
+                mid = (el.mean() + er.mean()) / 2
+                nb = np.where(xs[part] < mid, xs[part] - 1, xs[part] + 1)
+                C[y, xs[part]] = I[y, np.clip(nb, 0, W - 1)]
+                alpha[y, xs] = cov
+                touched[y, max(xs.min() - 3, 0):min(xs.max() + 4, W)] = True
         elif op[0] == "trace":
             _, guide, side, k, w = op
-            g = np.array(sorted(guide, key=lambda q: q[1]), np.float64) - (ox, oy)
-            ys = np.arange(int(np.ceil(g[0, 1])), int(np.floor(g[-1, 1])) + 1)
-            if ys[0] < 0 or ys[-1] >= H:
+            lc = line_centres(I, guide, ox, oy)
+            if lc is None:
                 continue
-            gx = np.interp(ys, g[:, 1], g[:, 0])
-            x0, x1 = max(int(gx.min()) - 8, 1), min(int(gx.max()) + 9, W - 1)
-            Lb = cv2.GaussianBlur(np.ascontiguousarray(I[ys[0]:ys[-1] + 1, x0 - 1:x1 + 1].mean(2)), (0, 0), 0.8)
-            cx = np.full(len(ys), np.nan)
-            for j, x in enumerate(gx):
-                row = Lb[j]
-                win = range(int(round(x)) - 4, int(round(x)) + 5)
-                top = max(row[c - x0 + 1] for c in win)
-                cand = [c for c in win if row[c - x0 + 1] <= row[c - x0] and row[c - x0 + 1] <= row[c - x0 + 2]
-                        and row[c - x0 + 1] < top - 0.03]
-                if not cand:
-                    continue
-                c = min(cand, key=lambda c: (abs(c - x), row[c - x0 + 1]))
-                a, b, d = row[c - x0], row[c - x0 + 1], row[c - x0 + 2]
-                cx[j] = c + (0.5 * (a - d) / (a - 2 * b + d) if a - 2 * b + d > 1e-6 else 0)
-            ok = ~np.isnan(cx)
-            if ok.sum() < 2:
-                continue
-            cx = np.interp(ys, ys[ok], cx[ok])
-            r = 9                                 # Gaussian, sigma 3 rows; ends extended as straight lines
-            ext = np.concatenate([2 * cx[0] - cx[r:0:-1], cx, 2 * cx[-1] - cx[-2:-r - 2:-1]])
-            ker = np.exp(-0.5 * (np.arange(-r, r + 1) / 3.0) ** 2)
-            cs = np.convolve(ext, ker / ker.sum(), "valid")
+            ys, cs = lc
             nsub = 4
             for j, y in enumerate(ys):
                 t = y + (np.arange(nsub) + 0.5) / nsub - 0.5

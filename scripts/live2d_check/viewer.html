@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#fff}</style>
+<script src="core/live2dcubismcore.min.js"></script>
+<script src="web/node_modules/pixi.js/dist/browser/pixi.min.js"></script>
+<script src="web/node_modules/pixi-live2d-display/dist/cubism4.min.js"></script></head><body>
+<script>
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 900), H = +(q.get('h') || 1200);
+const app = new PIXI.Application({width: W, height: H, backgroundColor: 0xffffff, preserveDrawingBuffer: true, antialias: true, autoStart: false});
+document.body.appendChild(app.view);
+let model = null, pose = {}, natural = {};
+window.load = async (url) => {
+  model = await PIXI.live2d.Live2DModel.from(url, {autoInteract: false, autoUpdate: false});
+  app.stage.addChild(model);
+  const im = model.internalModel;
+  natural = {blink: im.eyeBlink, nat: im.updateNaturalMovements.bind(im)};
+  im.on('afterMotionUpdate', () => { for (const k in pose) im.coreModel.setParameterValueById(k, pose[k]); });
+  const core = im.coreModel._model;
+  return {core: Live2DCubismCore.Version.csmGetVersion(), latestMoc: Live2DCubismCore.Version.csmGetLatestMocVersion(),
+    ow: im.originalWidth, oh: im.originalHeight, ppu: im.pixelsPerUnit,
+    params: Array.from(core.parameters.ids).map((id, i) => [id, core.parameters.minimumValues[i], core.parameters.maximumValues[i], core.parameters.defaultValues[i]]),
+    drawables: core.drawables.count, parts: core.parts.count, textures: model.textures.length,
+    physics: !!im.physics, groups: Object.keys(im.motionManager.definitions)};
+};
+// Show model-space rect (x, y, w, h) in PSD pixels, fitted inside the canvas.
+window.view = (x, y, w, h) => {
+  const s = Math.min(W / w, H / h);
+  model.scale.set(s); model.position.set(-x * s + (W - w * s) / 2, -y * s + (H - h * s) / 2);
+};
+// Static pose: no idle motion, blink or breath; params held every frame (physics sees them).
+window.setStatic = (p) => {
+  const im = model.internalModel; const c = im.coreModel._model.parameters;
+  pose = {}; for (let i = 0; i < c.count; i++) pose[c.ids[i]] = c.defaultValues[i];
+  Object.assign(pose, p || {});
+  im.motionManager.stopAllMotions(); im.motionManager.groups.idle = '__none__';
+  im.eyeBlink = undefined; im.updateNaturalMovements = () => {};
+};
+window.setLive = (p) => { const im = model.internalModel; pose = p || {}; im.eyeBlink = natural.blink; im.updateNaturalMovements = natural.nat; im.motionManager.groups.idle = 'Idle'; };
+window.motion = (group) => model.motion(group, 0, 3);
+window.expression = (name) => model.expression(name);
+let clock = 0;
+window.step = (ms, n) => { for (let i = 0; i < n; i++) { clock += ms; model.update(ms); } app.render(); return clock; };
+window.drawableReport = () => { const d = model.internalModel.coreModel._model.drawables; const out = [];
+  for (let i = 0; i < d.count; i++) out.push([d.ids[i], d.opacities[i], d.renderOrders[i], d.textureIndices[i], d.vertexCounts[i], d.masks[i].length, d.constantFlags[i], d.dynamicFlags[i]]);
+  return out; };
+</script></body></html>
