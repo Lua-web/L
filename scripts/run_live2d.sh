@@ -5,7 +5,7 @@
 #
 # P2L runs PSD2Live 3.15.0 (https://github.com/tsunehimatoi/psd2live, built from source with JDK 25:
 # ./gradlew writeRunArgs, then `java -Djava.awt.headless=true @build/run/jvm.args "$@"` from its folder).
-# Steps (see prompt/Amane_Lua_Live2D_3D_prompt.md):
+# Steps (see prompt/Amane_Lua_Live2D_prompt.md):
 #   1. live2d_rig_psd.py   rename layers to PSD2Live's tags, split the open mouth, flatten groups
 #   2. live2d_backhair.py  hair texture in place of the flat hidden back-hair fill, bow outline to the bow
 #   3. live2d_rig_psd.py   the rig PSD again with step 2's layers
