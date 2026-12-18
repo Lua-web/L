@@ -5,7 +5,7 @@
 <script>
 const q = new URLSearchParams(location.search);
 const W = +(q.get('w') || 900), H = +(q.get('h') || 1200);
-const app = new PIXI.Application({width: W, height: H, backgroundColor: 0xffffff, preserveDrawingBuffer: true, antialias: true, autoStart: false});
+const app = new PIXI.Application({width: W, height: H, backgroundColor: 0x23304c, preserveDrawingBuffer: true, antialias: true, autoStart: false});
 document.body.appendChild(app.view);
 let model = null, pose = {}, natural = {};
 window.load = async (url) => {

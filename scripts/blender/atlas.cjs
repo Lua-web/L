@@ -2,6 +2,43 @@
 const sharp=require('sharp'),fs=require('node:fs'),path=require('node:path');
 const out=process.env.LUA_3D_WORK||'work/3d',src='output/v4_4x/Amane_Lua_cutout_4160x10880.png';
 const clamp=n=>Math.max(0,Math.min(1,n)),s=n=>(n=clamp(n),n*n*(3-2*n));
+// The independently tracked iris sits behind a fixed aperture taken from the
+// registered eye-white layer. Keep the highlight with its iris, not the lid.
+async function eyeMaps(side,l,t,w,h,tex) {
+ const planes=path.join(process.env.RIG_WORK||'work','planes');
+ const data=JSON.parse(fs.readFileSync(path.join(planes,'meta.json')));
+ const first=side==='R'?59:65;
+ const layer=async id=>{
+   const [,x,y,W,H]=data[id];
+   const image=await sharp(path.join(planes,id+'.png')).ensureAlpha().raw().toBuffer();
+   return (u,v)=>{
+     const i=u+1650+l-x,j=v+1150+t-y;
+     if(i<0||j<0||i>=W||j>=H)return 0;
+     return image[4*(i+j*W)+3]/255;
+   };
+ };
+ const [white,pupil,glint]=await Promise.all([first,first+1,first+2].map(layer));
+ const iris=Buffer.alloc(w*h*4),mask=Buffer.alloc(w*h);
+ const [,cx,cy,cw,ch]=data[first+1];
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const k=j*w+i;
+   const ax=(1650+l+i-cx)/cw,ay=(1150+t+j-cy)/ch;
+   let a=Math.max(pupil(i,j),glint(i,j));
+   const inPupil=Math.hypot((ax-.5)*2,(ay-.5)*1.92);
+   a=Math.max(a,s((1-inPupil)*12));
+   const ap=white(i,j);
+   mask[k]=Math.round(255*ap);
+   for(let c=0;c<3;c++){
+     const sky=[242,235,255][c]+[9,12,0][c]*s((ay-.32)*2.1)-[34,38,19][c]*(1-s((ay+.1)*1.75));
+     iris[4*k+c]=tex[4*k+c];
+     const replace=ap*s((1.19-inPupil)*6);
+     tex[4*k+c]=Math.round(tex[4*k+c]*(1-replace)+sky*replace);
+   }
+   iris[4*k+3]=Math.round(255*a);
+ }
+ await sharp(iris,{raw:{width:w,height:h,channels:4}}).png().toFile(path.join(out,'Iris_'+side+'.png'));
+ await sharp(mask,{raw:{width:w,height:h,channels:1}}).blur(.85).toColourspace('b-w').png().toFile(path.join(out,'Aperture_'+side+'.png'));
+}
 const eyes=[
  ['R',32,187,380,239,'M52 340 L93 323 L79 298 L92 296 L142 248 Q206 218 312 227 L370 255 L386 326 L341 375 L170 411 L111 372 Z'],
  ['L',553,175,390,235,'M572 319 L606 215 Q766 196 844 239 L881 280 L923 315 L862 338 L783 391 L628 366 Z']
@@ -23,6 +60,7 @@ const eyes=[
      }
      tex[4*i+3]=mask[i];
    }
+   await eyeMaps(side,l,t,w,h,tex);
    await sharp(tex,{raw:{width:w,height:h,channels:4}}).png().toFile(path.join(out,'Eye_'+side+'.png'));
  }
  for(let i=0;i<1600*1550;i++){

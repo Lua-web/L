@@ -9,12 +9,14 @@
   "drawables": 89,
   "parts": 8,
   "physics": true,
-  "headCombinations": 27,
-  "testedStates": 82,
+  "headCombinations": 245,
+  "closedEyeMaxOpacity": 0,
+  "openEyeMinOpacity": 1,
+  "testedStates": 1247,
   "chinDropPixels": {
-    "front": 23.944053649902344,
-    "min": 20.134716033935547,
-    "max": 23.944053649902344
+    "front": 23.905868530273438,
+    "min": 20.109176635742188,
+    "max": 23.905868530273438
   },
   "largestNeckAxisOffsetPixels": 69.07623052597046
 }

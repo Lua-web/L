@@ -4,7 +4,7 @@ import hashlib, tempfile
 
 root = Path(__file__).resolve().parent
 target = root / 'Amane_Lua.cmo3'
-expected = '5eda9f17f83418066fb4c5712100efcd9301aec496fcd95d4ef0bf483b61a27a'
+expected = '3446c3e3aa64863ec8c8bad9251236ea40de7fd9badb4673b8f9067677c742c3'
 
 def digest(path):
     h = hashlib.sha256()

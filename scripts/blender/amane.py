@@ -62,9 +62,11 @@ for vertex in base.vertices:
              +.015*bell(u/.028)*bell((z-1.349)/.016)-.006*bell(u/.037)*bell((z-1.324)/.012))
     vertex.co.y-=fall*profile
 # Define a small armature control panel. Only simple property driver expressions are used.
-def prop(name,label):
+def prop(name,label,minimum=0.):
     rig[name]=0.
-    rig.id_properties_ui(name).update(min=0.,max=1.,description=label)
+    rig.id_properties_ui(name).update(min=minimum,max=1.,description=label)
+prop('GazeX','Horizontal gaze, positive to screen right',-1.)
+prop('GazeY','Vertical gaze, positive upward',-1.)
 prop('JawOpen','Mandible and lip opening')
 prop('Blink_L','Character left eyelid')
 prop('Blink_R','Character right eyelid')
@@ -155,7 +157,23 @@ def tex(node,wire,name,uvmap,x,y):
 mat,node,wire=create_mat('Lua • V4.4 albedo')
 sub=tex(node,wire,'base.png','Costume',-580,260)
 add=tex(node,wire,'Face.png','Portrait',-580,-45)
-mix=node('MixRGB',-205,100);wire(add.outputs[1],mix.inputs[0]);wire(sub.outputs[0],mix.inputs[1]);wire(add.outputs[0],mix.inputs[2])
+# A narrow patch of green in the scanned albedo showed at the flower and
+# crown during a turn. Constrain only chroma outside the costume palette.
+def clean_spill(color):
+    split=node('SeparateColor',-535,670);wire(color,split.inputs[0])
+    def mathnode(op,a,b,x,y):
+        m=node('Math',x,y);m.operation=op
+        wire(a,m.inputs[0])
+        if isinstance(b,float):m.inputs[1].default_value=b
+        else:wire(b,m.inputs[1])
+        return m.outputs[0]
+    rb=mathnode('MAXIMUM',split.outputs[0],split.outputs[2],-285,850)
+    excess=mathnode('SUBTRACT',split.outputs[1],rb,-94,827)
+    amount=mathnode('MULTIPLY',excess,18.,100,825)
+    wash=node('MixRGB',328,792);wire(amount,wash.inputs[0])
+    wire(color,wash.inputs[1]);wash.inputs[2].default_value=(.48,.426,.73,1)
+    return wash.outputs[0]
+mix=node('MixRGB',-205,100);wire(add.outputs[1],mix.inputs[0]);wire(clean_spill(sub.outputs[0]),mix.inputs[1]);wire(add.outputs[0],mix.inputs[2])
 trim=tex(node,wire,'Dress.png','Dress',-580,-375)
 over=node('MixRGB',65,93);wire(trim.outputs[1],over.inputs[0]);wire(mix.outputs[0],over.inputs[1]);wire(trim.outputs[0],over.inputs[2])
 finish(node,wire,over.outputs[0])
@@ -201,12 +219,27 @@ def grid(name,cols,rows,fn,material,control,driver='a'):
 for side,l,t,w,h in json.load(open(work/'eyes.json')):
     m,make,conn=create_mat('Iris / '+side)
     tx=tex(make,conn,'Eye_'+side+'.png',None,-530,80)
-    em=make('Emission',-150,20);conn(tx.outputs[0],em.inputs[0])
-    tr=make('BsdfTransparent',-150,180)
-    mx=make('MixShader',90,80);conn(tr.outputs[0],mx.inputs[1]);conn(em.outputs[0],mx.inputs[2])
+    # An iris moves behind the opening. The UV of the mask follows the lids.
+    aperture=tex(make,conn,'Aperture_'+side+'.png',None,-870,-260)
+    aperture.image.colorspace_settings.name='Non-Color'
+    iris=tex(make,conn,'Iris_'+side+'.png',None,-540,-390)
+    coord=make('TexCoord',-1250,-570)
+    offset=make('VectorMath',-990,-555);offset.operation='ADD'
+    conn(coord.outputs['UV'],offset.inputs[0])
+    conn(offset.outputs[0],iris.inputs[0])
+    drive(offset.inputs[1],'default_value','GazeX','-a*0.054',0)
+    drive(offset.inputs[1],'default_value','GazeY','-a*0.047',1)
+    coverage=make('Math',-280,-380);coverage.operation='MULTIPLY'
+    conn(aperture.outputs[0],coverage.inputs[0]);conn(iris.outputs[1],coverage.inputs[1])
+    composite=make('MixRGB',-65,-220)
+    conn(coverage.outputs[0],composite.inputs[0]);conn(tx.outputs[0],composite.inputs[1])
+    conn(iris.outputs[0],composite.inputs[2])
+    em=make('Emission',160,0);conn(composite.outputs[0],em.inputs[0])
+    tr=make('BsdfTransparent',150,180)
+    mx=make('MixShader',420,80);conn(tr.outputs[0],mx.inputs[1]);conn(em.outputs[0],mx.inputs[2])
     gain=make('Math',-145,340);gain.operation='MULTIPLY';conn(tx.outputs[1],gain.inputs[0])
     drive(gain.inputs[1],'default_value','Blink_'+side,'min(1.0, (1-a)*4)')
-    conn(gain.outputs[0],mx.inputs[0]);conn(mx.outputs[0],make('OutputMaterial',340,75).inputs[0])
+    conn(gain.outputs[0],mx.inputs[0]);conn(mx.outputs[0],make('OutputMaterial',640,75).inputs[0])
     def line(u):return (1502 if side=='R' else 1488)+22*(1-(2*u-1)**2)
     def eye(u,v,k):
         y=(1150+t+h*(1-v))*(1-k*.97)+line(u)*k*.97
@@ -216,9 +249,9 @@ for side,l,t,w,h in json.load(open(work/'eyes.json')):
     def lid(u,v,k):
         q=.092+u*.82
         x,z=unreg(1650+l+w*q,line(q))
-        d=.00152*(.115+sin(pi*u)**.6)*k
-        return facept(x,z+(v-.5)*d,.00224 if k else -.0017)
-    grid('Lash.'+side,40,2,lid,lash,'Blink_'+side,'max(0.0,(a-.48)/.52)')
+        d=.00190*(.145+sin(pi*u)**.58)*k
+        return facept(x,z+(v-.5)*d,.00230)
+    grid('Lash.'+side,40,2,lid,lash,'Blink_'+side,'max(0.0,(a-.54)/.46)')
 # Separate cavity, teeth strip, tongue and lip arcs. The shared opening also drives the jaw bone.
 for part,mat,level in [('Mouth cavity',inside,1),('Upper teeth',tooth,2),('Tongue',tongue,3),('Lip line',lip,4),('Lower lip',lip,5)]:
     def mouth(u,v,k):
@@ -252,12 +285,30 @@ scene.frame_start=1
 scene.frame_end=180
 # Acceleration and deceleration at gaze anchors, with the chest and hair arriving later.
 beats=[(0,0,0,0),(22,14,2,3),(41,23,-4,5),(57,19,-2,4),(80,0,4,-1),(98,-15,0,-4),(113,-22,-5,-3),(130,-18,2,-1),(156,2,3,1),(180,0,0,0)]
-def look(t):
+# Periodic monotone Hermite interpolation. Keep a nonzero velocity through
+# intermediate anchors without overshooting a turn or changing the loop seam.
+def sample(keys,t):
     t=t%180
-    for a,b in zip(beats,beats[1:]):
+    def slope(i,k):
+        j=i%(len(keys)-1)
+        prev=keys[j-1] if j else keys[-2]
+        cur=keys[j]
+        nxt=keys[j+1]
+        a=(cur[k]-prev[k])/((cur[0]-prev[0])%180)
+        b=(nxt[k]-cur[k])/(nxt[0]-cur[0])
+        return 2*a*b/(a+b) if a*b>0 else 0
+    for i,(a,b) in enumerate(zip(keys,keys[1:])):
         if a[0]<=t<=b[0]:
-            p=sm((t-a[0])/(b[0]-a[0]))
-            return tuple(x+(y-x)*p for x,y in zip(a[1:],b[1:]))
+            h=b[0]-a[0]
+            u=(t-a[0])/h
+            return tuple(a[k]*(1-sm(u))+b[k]*sm(u)+h*u*(1-u)*(
+                (1-u)*slope(i,k)-u*slope(i+1,k)) for k in range(1,len(a)))
+def look(t):
+    return sample(beats,t)
+glances=[(0,0,0),(5,0,0),(10,.63,.08),(18,.55,.06),(35,-.16,.04),
+         (50,-.32,.11),(64,-.28,.08),(77,-.6,-.23),(91,-.42,-.1),
+         (106,.19,.03),(114,.32,.12),(129,.24,.06),(141,.47,-.23),
+         (151,.09,-.05),(165,0,0),(180,0,0)]
 def pulse(t,center,span):
     return sm(1-abs(t-center)/span)
 for t in range(0,181,2):
@@ -284,7 +335,8 @@ for t in range(181):
         rig['Blink_'+side]=max(pulse(t+dt,k,4.15) for k in [24,87,144])
     rig['JawOpen']=max(a*pulse(t,k,span) for k,span,a in [(12,8,.47),(23,6,.72),(33,7,.32),(45,10,.92),(61,7,.52),(82,7,.43),(94,8,.8),(108,10,.58),(123,7,.38),(134,8,.75),(153,9,.61)])
     rig['Smile']=.52*pulse(t,49,42)+.71*pulse(t,123,43)
-    for propname in ['Blink_L','Blink_R','Smile','JawOpen']:rig.keyframe_insert(data_path='["'+propname+'"]',group='Expression')
+    rig['GazeX'],rig['GazeY']=sample(glances,t)
+    for propname in ['GazeX','GazeY','Blink_L','Blink_R','Smile','JawOpen']:rig.keyframe_insert(data_path='["'+propname+'"]',group='Expression')
 rig.animation_data.action.name='Lua | Greeting • 6 s'
 for f,name in [(1,'Neutral'),(25,'Blink'),(42,'Turn L'),(46,'Speaking'),(88,'Blink 2'),(114,'Turn R'),(145,'Blink 3')]:
     scene.timeline_markers.new(name,frame=f)
@@ -314,7 +366,7 @@ for area in C.screen.areas:
 for obj in scene.objects:obj.select_set(False)
 rig.select_set(True);C.view_layer.objects.active=rig
 notes=D.texts.new('시작하기.txt')
-notes.write('아마네 루아  |  v4_4x\n\nSpace로 6초짜리 인사 동작을 재생합니다. 1프레임은 정면입니다.\n카메라는 전신, 얼굴, 상반신 3개입니다. 재질 미리보기 또는 렌더 모드에서 확인합니다.\n직접 포즈를 잡을 때는 리그의 Greeting 액션을 분리한 뒤 포즈 모드에서 head, neck, 손목 뼈를 돌립니다.\n리그 오브젝트 사용자 정의 속성의 JawOpen, Blink_L, Blink_R, Smile을 0~1 사이로 조절합니다.\nT 포즈가 원래 바인드 자세입니다. 1프레임에는 팔을 내리는 키가 설정되어 있습니다.\n')
+notes.write('아마네 루아  |  v4_4x\n\nSpace로 6초짜리 인사 동작을 재생합니다. 1프레임은 정면입니다.\n카메라는 전신, 얼굴, 상반신 3개입니다. 재질 미리보기 또는 렌더 모드에서 확인합니다.\n직접 포즈를 잡을 때는 리그의 Greeting 액션을 분리한 뒤 포즈 모드에서 head, neck, 손목 뼈를 돌립니다.\n리그 오브젝트 사용자 정의 속성의 JawOpen, Blink_L, Blink_R, Smile을 0~1 사이로 조절합니다. GazeX와 GazeY는 각각 좌우·상하 시선이며 범위는 -1~1입니다.\nT 포즈가 원래 바인드 자세입니다. 1프레임에는 팔을 내리는 키가 설정되어 있습니다.\n')
 bpy.context.preferences.filepaths.save_version=0
 # Save project textures as normal relative files. No packed copy of the imported GLB.
 import shutil
@@ -325,7 +377,7 @@ for image in list(D.images):
         D.images.remove(image)
         continue
     name=Path(image.filepath).name
-    if name in ['base.png','Eye_L.png','Eye_R.png','Face.png','Dress.png']:
+    if name.endswith('.png') and (work/name).is_file():
         shutil.copyfile(work/name,texture_dir/name)
         image.filepath=str(texture_dir/name)
 for block in (D.materials,D.meshes,D.images):

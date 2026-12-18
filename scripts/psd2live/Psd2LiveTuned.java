@@ -32,6 +32,9 @@ import io.github.psd2live.rig.model.KeyformAxis;
 import io.github.psd2live.rig.model.RotationPivotForm;
 import io.github.psd2live.rig.model.WarpLatticeForm;
 import io.github.psd2live.rig.model.KeyformGrid;
+import io.github.psd2live.rig.model.ChannelValue;
+import io.github.psd2live.rig.model.FormChannel;
+import io.github.psd2live.rig.model.ChannelGrids;
 import io.github.psd2live.rig.model.MeshDeltaForm;
 import io.github.psd2live.rig.model.PuppetModel;
 import kotlin.jvm.JvmClassMappingKt;
@@ -125,6 +128,7 @@ public class Psd2LiveTuned {
 			report("built", puppet);
 			if (neckFollow) puppet = neckFollow(balanceHead(puppet));
 			if (jawScale != 1f) puppet = scaleJaw(puppet, jawScale);
+			puppet = facialVisibility(puppet);
 			report("fixed", puppet);
 			BuiltRig rig = (BuiltRig) copy(model.getRig(), Map.of("puppet", puppet));
 			model = (RigPreviewModel) copy(model, Map.of("rig", rig, "sources", PreviewRigSources.Companion.of(rig, null)));
@@ -144,6 +148,76 @@ public class Psd2LiveTuned {
 			System.out.println("vtube-studio: " + report.getFiles().size() + " files, " + report.getLosses().size() + " losses");
 		}
 		System.exit(0);
+	}
+
+	// The original white-of-eye mask retains a narrow strip at full closure. Suppress
+	// both the mask and its contents, preserving the existing expression multiplier.
+	static Object facialVisibility(Object puppet) throws Exception {
+		var out = new ArrayList<Object>();
+		var opened = new HashMap<String, KeyformAxis>();
+		for (Object d : (List<?>)prop(puppet,"drawables")) {
+			String id=raw(prop(d,"id"));
+			if (!id.matches("ArtMeshEyewhite[LR]")) continue;
+			String side=id.substring(id.length()-1);
+			var grid=(KeyformGrid<?>)prop(d,"geometryGrid");
+			opened.put(side,grid.getAxes().get(axisOf(grid,"ParamEye"+side+"Open")));
+		}
+		int count=0;
+		for (Object d : (List<?>)prop(puppet,"drawables")) {
+			String id=raw(prop(d,"id"));
+			if (id.matches("ArtMesh(Eyewhite[LR]|Irides[LR]2?|Eyelash[LR]3?)")) {
+				String side=id.contains("L")?"L":"R";
+				var axis=opened.get(side);
+				var channels=new HashMap<>(((ChannelGrids)prop(d,"channelGrids")).getGridsByChannel());
+				var old=channels.get(FormChannel.OPACITY);
+				var axes=new ArrayList<KeyformAxis>();
+				if (old!=null) axes.addAll(old.getAxes());
+				axes.add(axis);
+				var cells=new ArrayList<KeyformCell<ChannelValue>>();
+				for (int j=0;j<axis.getKeys().length;j++) {
+					float t=axis.getKeys()[j];
+					float gain=id.startsWith("ArtMeshEyelash") ? smooth(t/.52f) :
+							smooth((t-.1875f)/.29f);
+					if (old==null) {
+						cells.add(new KeyformCell<>(new int[]{j},new ChannelValue.Scalar(gain)));
+					} else for (var c:old.getCells()) {
+						int[] at=Arrays.copyOf(c.getCoordinate(),axes.size());
+						at[axes.size()-1]=j;
+						float alpha=((ChannelValue.Scalar)c.getForm()).getValue();
+						cells.add(new KeyformCell<>(at,new ChannelValue.Scalar(alpha*gain)));
+					}
+				}
+				channels.put(FormChannel.OPACITY,new KeyformGrid<>(axes,cells));
+				d=copy(d,Map.of("channelGrids",new ChannelGrids(channels)));
+				count++;
+			}
+			if (id.matches("ArtMesh(MouthClose|MouthOpen|ToothT|Tongue)")) {
+				// Do not switch from the smile line to the open mouth on the
+				// first small microphone movement. Blend across 12% travel.
+				var channels=new HashMap<>(((ChannelGrids)prop(d,"channelGrids")).getGridsByChannel());
+				var grid=channels.get(FormChannel.OPACITY);
+				var axes=new ArrayList<>(grid.getAxes());
+				int idx=axisOf(grid,"ParamMouthOpenY");
+				var axis=axes.get(idx);
+				var keys=axis.getKeys().clone();
+				if(keys.length!=3 || keys[0]!=0 || keys[2]!=1)throw new IllegalStateException(id);
+				keys[1]=id.startsWith("ArtMeshMouth")?.12f:.39f;
+				var make=KClasses.getPrimaryConstructor(JvmClassMappingKt.getKotlinClass(KeyformAxis.class));
+				axes.set(idx,make.call(prop(axis,"parameterId"),keys));
+				var cells=new ArrayList<KeyformCell<ChannelValue>>();
+				for (var c:grid.getCells()) {
+					float value=((ChannelValue.Scalar)c.getForm()).getValue();
+					float weight=id.equals("ArtMeshToothT")?.77f:1f;
+					cells.add(new KeyformCell<>(c.getCoordinate().clone(),
+						new ChannelValue.Scalar(Math.max(0f,Math.min(1f,value))*weight)));
+				}
+				channels.put(FormChannel.OPACITY,new KeyformGrid<>(axes,cells));
+				d=copy(d,Map.of("channelGrids",new ChannelGrids(channels)));
+			}
+			out.add(d);
+		}
+		if (count!=10 || opened.size()!=2) throw new IllegalStateException("Check v4_4x eyelid planes");
+		return copy(puppet,Map.of("drawables",out));
 	}
 
 	// ---- the neck ---------------------------------------------------------------------------------------------

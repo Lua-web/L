@@ -25,10 +25,10 @@ const fs = require('node:fs');
             !d.vertexUvs[i].every(Number.isFinite)) throw Error(d.ids[i]+' invalid texture, mask or triangle');
       }
       let count=0;
-      function sample(x,y,z,m,open) {
+      function sample(x,y,z,m,open,right=open) {
         p.values.set(p.defaultValues);
         for (const [name,value] of Object.entries({ParamAngleX:x,ParamAngleY:y,ParamAngleZ:z,
-          ParamMouthOpenY:m,ParamEyeLOpen:open,ParamEyeROpen:open})) {
+          ParamMouthOpenY:m,ParamEyeLOpen:open,ParamEyeROpen:right})) {
           const key = p.ids.indexOf(name);
           if (key<0) throw Error('Missing '+name);
           p.values[key]=value;
@@ -43,10 +43,29 @@ const fs = require('node:fs');
       let tip=1;
       for(let i=3;i<f0.length;i+=2) if (f0[i]<f0[tip]) tip=i;
       let minDrop=Infinity,maxDrop=-Infinity,frontDrop=0,neckMove=0;
-      for (const x of [-30,0,30]) for (const y of [-20,0,20]) for(const z of [-30,0,30]) {
+      const layers = Object.fromEntries(['L','R'].map(side=>[side,
+        ['Irides'+side,'Irides'+side+'2','Eyewhite'+side].map(n=>d.ids.indexOf('ArtMesh'+n))]));
+      if (Object.values(layers).flat().some(i=>i<0))throw Error('Missing eye art');
+      let closedMax=0,openMin=1;
+      function checkEye(side,closed) {
+        for(const i of layers[side]){
+          const a=d.opacities[i];
+          if (closed) closedMax=Math.max(closedMax,a);
+          else openMin=Math.min(openMin,a);
+        }
+      }
+      let combinations=0;
+      const axis=[-30,-20,-10,0,10,20,30];
+      for (const x of axis) for (const y of [-20,-10,0,10,20]) for(const z of axis) {
+        combinations++;
         const [closed,n] = sample(x,y,z,0,1);
         const [open] = sample(x,y,z,1,1);
-        sample(x,y,z,.5,0);
+        const [half] = sample(x,y,z,.5,0);
+        checkEye('L',true);checkEye('R',true);
+        sample(x,y,z,.1,0,1);checkEye('L',true);checkEye('R',false);
+        sample(x,y,z,.22,1,0);checkEye('L',false);checkEye('R',true);
+        if (half[tip]>closed[tip]+1e-6 || half[tip]<open[tip]-1e-6)
+          throw Error('Jaw moves backwards at '+[x,y,z]);
         const drop = (closed[tip]-open[tip])*unit;
         if (!x&&!y&&!z) frontDrop=drop;
         minDrop=Math.min(minDrop,drop);
@@ -55,7 +74,15 @@ const fs = require('node:fs');
       }
       if (minDrop<=0 || neckMove<=1 || frontDrop<15 || frontDrop>31)
         throw Error('Check motion '+JSON.stringify({minDrop,maxDrop,frontDrop,neckMove}));
-      return {headCombinations:27, testedStates:count, chinDropPixels:{front:frontDrop,min:minDrop,max:maxDrop},
+      if (closedMax>0.001 || openMin<.95) throw Error('Blink leakage '+[closedMax,openMin]);
+      const mouth = d.ids.indexOf('ArtMeshMouthOpen');
+      let prev=-1;
+      for (let i=0;i<=20;i++) {
+        sample(0,0,0,i/20,1);
+        if(d.opacities[mouth]+1e-5<prev)throw Error('Mouth alpha reversed');
+        prev=d.opacities[mouth];
+      }
+      return {headCombinations:combinations,closedEyeMaxOpacity:closedMax,openEyeMinOpacity:openMin, testedStates:count, chinDropPixels:{front:frontDrop,min:minDrop,max:maxDrop},
               largestNeckAxisOffsetPixels:neckMove};
     });
     const report = {core:info.core.toString(16),canvas:[info.ow,info.oh],textures:info.textures,
