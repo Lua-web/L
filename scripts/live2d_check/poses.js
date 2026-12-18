@@ -85,8 +85,33 @@ const fs = require('node:fs');
       return {headCombinations:combinations,closedEyeMaxOpacity:closedMax,openEyeMinOpacity:openMin, testedStates:count, chinDropPixels:{front:frontDrop,min:minDrop,max:maxDrop},
               largestNeckAxisOffsetPixels:neckMove};
     });
+    // Drive each profile output independently to both endpoints in the actual MOC3.
+    const mappings = await page.evaluate(async () => {
+      const response = await fetch('/packaged/Amane_Lua.vtube.json');
+      const {ParameterSettings} = await response.json();
+      const core = model.internalModel.coreModel._model;
+      const p = core.parameters, d = core.drawables;
+      const changes = {};
+      for (const setting of ParameterSettings) {
+        const {OutputLive2D:id, OutputRangeLower:lo, OutputRangeUpper:hi} = setting;
+        const i = p.ids.indexOf(id);
+        if (i<0 || id in changes || !(p.minimumValues[i]<=lo && lo<hi && hi<=p.maximumValues[i]))
+          throw Error('Missing, duplicate or invalid output: '+id);
+        p.values.set(p.defaultValues);
+        p.values[i]=lo;
+        core.update();
+        const vertices = d.vertexPositions.map(v=>v.slice()), alpha = d.opacities.slice();
+        p.values[i]=hi;
+        core.update();
+        changes[id]=d.ids.filter((_,n)=>Math.abs(alpha[n]-d.opacities[n])>1e-4 ||
+          vertices[n].some((v,k)=>Math.abs(v-d.vertexPositions[n][k])>1e-6)).length;
+        if (!changes[id]) throw Error('No default pose response: '+id);
+      }
+      if (Object.keys(changes).length!==21) throw Error('Unexpected profile size');
+      return changes;
+    });
     const report = {core:info.core.toString(16),canvas:[info.ow,info.oh],textures:info.textures,
-      parameters:info.params.length,drawables:info.drawables,parts:info.parts,physics:info.physics,...result};
+      parameters:info.params.length,drawables:info.drawables,parts:info.parts,physics:info.physics,...result,meshesChangedByOutput:mappings};
     console.log(report);
     fs.writeFileSync(process.argv[2]||'poses.json',JSON.stringify(report,null,2)+'\n');
   } finally { await browser.close(); }

@@ -18,5 +18,28 @@
     "min": 20.109176635742188,
     "max": 23.905868530273438
   },
-  "largestNeckAxisOffsetPixels": 69.07623052597046
+  "largestNeckAxisOffsetPixels": 69.07623052597046,
+  "meshesChangedByOutput": {
+    "ParamAngleX": 46,
+    "ParamAngleY": 46,
+    "ParamAngleZ": 46,
+    "ParamBodyAngleX": 87,
+    "ParamBodyAngleY": 87,
+    "ParamBodyAngleZ": 75,
+    "ParamEyeLOpen": 7,
+    "ParamEyeROpen": 7,
+    "ParamEyeLSmile": 1,
+    "ParamEyeRSmile": 1,
+    "ParamMouthX": 4,
+    "ParamBreath": 75,
+    "ParamEyeBallLX": 5,
+    "ParamEyeBallLY": 6,
+    "ParamEyeBallRX": 5,
+    "ParamEyeBallRY": 6,
+    "ParamBrowLY": 5,
+    "ParamBrowRY": 5,
+    "ParamMouthForm": 12,
+    "ParamMouthOpenY": 5,
+    "ParamTongueOut": 4
+  }
 }

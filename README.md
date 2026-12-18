@@ -7,6 +7,7 @@
 | 용도 | 시작 방법 |
 |---|---|
 | Live2D 뷰어 | [Amane_Lua 폴더](output/live2d/Amane_Lua) 전체를 받은 뒤 `Amane_Lua.model3.json`을 연다. 컴파일한 `.moc3`, 텍스처 6장, 모션 5개, 표정 7개, 물리 설정이 함께 필요하다. |
+| 추적 점검 | [Check.html](output/live2d/Check.html)을 내려받아 PC의 Chrome이나 Edge로 연다. 로컬 API를 켜고 포트 번호를 맞춘 뒤 연결한다. 얼굴 인식 중 회전 3축, 양쪽 눈과 입의 입력 및 모델 출력 변화폭을 확인한다. |
 | VTube Studio | 위 폴더 전체를 `Live2DModels` 아래에 넣고 모델을 선택한다. 마우스나 카메라에 맞게 추적을 보정한다. |
 | Cubism Editor | [Editor 폴더](output/live2d/Editor) 전체를 받는다. Windows에서는 `assemble.cmd`를 실행하고 다른 환경에서는 해당 폴더에서 `python3 assemble.py`를 실행한다. SHA-256 검증 후 생성되는 `Amane_Lua.cmo3`를 연다. `.can3`는 동작 편집 파일이다. |
 | Blender | [3d 폴더](output/3d) 전체를 받아 `textures`를 같은 위치에 둔다. `Amane_Lua.blend`에서 스페이스바로 인사 동작을 재생한다. 재질 미리보기나 렌더 모드를 사용한다. |
