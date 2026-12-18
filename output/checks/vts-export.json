@@ -1,0 +1,116 @@
+{
+    "target": "vtube-studio",
+    "compiler": "3.15.0",
+    "files": [
+        "Amane_Lua.moc3",
+        "Amane_Lua.cdi3.json",
+        "Amane_Lua.4096/texture_00.png",
+        "Amane_Lua.4096/texture_01.png",
+        "Amane_Lua.4096/texture_02.png",
+        "Amane_Lua.4096/texture_03.png",
+        "Amane_Lua.4096/texture_04.png",
+        "Amane_Lua.4096/texture_05.png",
+        "Amane_Lua.physics3.json",
+        "Amane_Lua.idle.motion3.json",
+        "Amane_Lua.blink.motion3.json",
+        "Amane_Lua.nod.motion3.json",
+        "Amane_Lua.shake.motion3.json",
+        "Amane_Lua.talk.motion3.json",
+        "Amane_Lua.smile.exp3.json",
+        "Amane_Lua.sad.exp3.json",
+        "Amane_Lua.angry.exp3.json",
+        "Amane_Lua.surprised.exp3.json",
+        "Amane_Lua.shy.exp3.json",
+        "Amane_Lua.sleepy.exp3.json",
+        "Amane_Lua.gloom.exp3.json",
+        "Amane_Lua.model3.json",
+        "Amane_Lua.icon.png",
+        "Amane_Lua.vtube.json"
+    ],
+    "losses": [
+        {
+            "object": "ArtMeshEyebrowL",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyebrowR",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyelashL",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyelashL2",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyelashL3",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyewhiteL",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyelashR",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyelashR2",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyelashR3",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "ArtMeshEyewhiteR",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "DeformHairFrontFollow",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "DeformHairBackFollow",
+            "feature": "parameter_grid",
+            "handling": "approximated",
+            "note": "4-axis keyform grid exceeds the target's 3 axes"
+        },
+        {
+            "object": "modifier:m30:7368617265642f706172743a50617274486561644163636573736f72696573",
+            "feature": "structure",
+            "handling": "approximated",
+            "note": "Part ID exceeds 63 bytes; shortened deterministically to m30_shared_part_PartHeadAccessories_b603dae367 with sidecars updated"
+        },
+        {
+            "object": "*",
+            "feature": "structure",
+            "handling": "approximated",
+            "note": "Face tracking mapping covers: 22 of 94"
+        }
+    ]
+}

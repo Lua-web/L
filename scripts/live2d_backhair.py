@@ -46,10 +46,11 @@ LINE_REACH = 10         # px: back-hair line pixels this close to an accessory b
 
 def canvas_alpha(layer, shape):
     a = np.zeros(shape, np.float32)
+    if layer.top >= shape[0]: return a
     im = layer.topil()
     if im is not None:
         al = np.asarray(im.convert("RGBA"))[..., 3].astype(np.float32) / 255
-        a[layer.top:layer.top + al.shape[0], layer.left:layer.left + al.shape[1]] = al
+        a[layer.top:layer.top + al.shape[0], layer.left:layer.left + al.shape[1]] = al[:shape[0]-layer.top]
     return a
 
 
@@ -150,7 +151,10 @@ def main():
     psd = PSDImage.open(src)
     layers = list(psd)
     H, W = psd.height, psd.width
+    scale = W / 3120.0
     back = [l for l in layers if l.name.startswith("뒷머리")]
+    # Only these rows can ever intersect the hair. Keep peak memory bounded for the 4x art.
+    H = max(l.bottom for l in layers if l in back or l.name in ACCESSORIES) + 24
     assert layers[:len(back)] == back and back[-1].name == TOP, "back-hair layers must be the bottom ones, top last"
 
     # coverage of everything above each back-hair layer (top first)
@@ -178,7 +182,7 @@ def main():
     contours, _ = cv2.findContours((alpha[TOP] > 0.5).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     outline = max(contours, key=len)[:, 0, :]
     near_acc = cv2.dilate(acc.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0
-    pts = np.array([(x, y) for x, y in outline if y < HEAD_BOTTOM and not near_acc[y, x]], np.float32)
+    pts = np.array([(x, y) for x, y in outline if y < HEAD_BOTTOM * scale and not near_acc[y, x]], np.float32)
     (cx, cy), (ew, eh), ang = cv2.fitEllipse(pts)
     dome = np.zeros((H, W), np.uint8)
     cv2.ellipse(dome, ((cx, cy), (ew * 1.03, eh * 1.03), ang), 1, -1)
@@ -200,7 +204,7 @@ def main():
     union = np.zeros(mind.shape, np.float32)
     for l in back:
         union = np.maximum(union, alpha[l.name][box])
-    lines = (union > 0.02) & (cov_top[box] < 0.98) & (mind <= LINE_REACH) & ~dome[box] & ~body_zone[box]
+    lines = (union > 0.02) & (cov_top[box] < 0.98) & (mind <= LINE_REACH * scale) & ~dome[box] & ~body_zone[box]
     prem = np.zeros(mind.shape + (3,), np.float32)
     stack_a = np.zeros(mind.shape, np.float32)
     for l in back:

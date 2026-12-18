@@ -1,0 +1,90 @@
+{
+	"Version": 3,
+	"FileReferences": {
+		"Moc": "Amane_Lua.moc3",
+		"Textures": [
+			"Amane_Lua.4096/texture_00.png",
+			"Amane_Lua.4096/texture_01.png",
+			"Amane_Lua.4096/texture_02.png",
+			"Amane_Lua.4096/texture_03.png",
+			"Amane_Lua.4096/texture_04.png",
+			"Amane_Lua.4096/texture_05.png"
+		],
+		"Physics": "Amane_Lua.physics3.json",
+		"DisplayInfo": "Amane_Lua.cdi3.json",
+		"Expressions": [
+			{
+				"Name": "Smile",
+				"File": "Amane_Lua.smile.exp3.json"
+			},
+			{
+				"Name": "Sad",
+				"File": "Amane_Lua.sad.exp3.json"
+			},
+			{
+				"Name": "Angry",
+				"File": "Amane_Lua.angry.exp3.json"
+			},
+			{
+				"Name": "Surprised",
+				"File": "Amane_Lua.surprised.exp3.json"
+			},
+			{
+				"Name": "Shy",
+				"File": "Amane_Lua.shy.exp3.json"
+			},
+			{
+				"Name": "Sleepy",
+				"File": "Amane_Lua.sleepy.exp3.json"
+			},
+			{
+				"Name": "Gloomy",
+				"File": "Amane_Lua.gloom.exp3.json"
+			}
+		],
+		"Motions": {
+			"Idle": [
+				{
+					"File": "Amane_Lua.idle.motion3.json"
+				}
+			],
+			"Blink": [
+				{
+					"File": "Amane_Lua.blink.motion3.json"
+				}
+			],
+			"Nod": [
+				{
+					"File": "Amane_Lua.nod.motion3.json"
+				}
+			],
+			"Shake": [
+				{
+					"File": "Amane_Lua.shake.motion3.json"
+				}
+			],
+			"Talk": [
+				{
+					"File": "Amane_Lua.talk.motion3.json"
+				}
+			]
+		}
+	},
+	"Groups": [
+		{
+			"Target": "Parameter",
+			"Name": "EyeBlink",
+			"Ids": [
+				"ParamEyeLOpen",
+				"ParamEyeROpen"
+			]
+		},
+		{
+			"Target": "Parameter",
+			"Name": "LipSync",
+			"Ids": [
+				"ParamMouthOpenY"
+			]
+		}
+	]
+}

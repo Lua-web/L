@@ -1,0 +1,20 @@
+{
+  "core": "5010000",
+  "canvas": [
+    4160,
+    10880
+  ],
+  "textures": 6,
+  "parameters": 94,
+  "drawables": 89,
+  "parts": 8,
+  "physics": true,
+  "headCombinations": 27,
+  "testedStates": 82,
+  "chinDropPixels": {
+    "front": 23.944053649902344,
+    "min": 20.134716033935547,
+    "max": 23.944053649902344
+  },
+  "largestNeckAxisOffsetPixels": 69.07623052597046
+}
