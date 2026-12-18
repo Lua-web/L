@@ -14,12 +14,12 @@ const fs = require('fs');
   for (const s of plan.shots) {
     await page.evaluate(v => window.view(...v), s.view);
     if (s.live) { await page.evaluate(p => window.setLive(p), s.pose || {}); } else { await page.evaluate(p => window.setStatic(p), s.pose || {}); }
-    if (s.expression) await page.evaluate(e => window.expression(e), s.expression);
-    if (s.motion) await page.evaluate(g => window.motion(g), s.motion);
+    if (s.expression) { const ok = await page.evaluate(e => window.expression(e), s.expression); if (!ok) throw Error('Failed to start '+s.expression); }
+    if (s.motion) { const ok = await page.evaluate(g => window.motion(g), s.motion); if (!ok) throw Error('Failed to start '+s.motion); }
     const frames = s.frames || 1;
     for (let f = 0; f < frames; f++) {
-      await page.evaluate(([ms, n]) => window.step(ms, n), [s.ms || 33.33, f === 0 ? (s.settle || 1) : (s.every || 1)]);
       if (s.poseAt) { const p = s.poseAt[f]; if (p) await page.evaluate(p => window.setStatic(p), p); }
+      await page.evaluate(([ms, n]) => window.step(ms, n), [s.ms || 33.33, f === 0 ? (s.settle || 1) : (s.every || 1)]);
       const name = frames > 1 ? `${s.name}_${String(f).padStart(4, '0')}.png` : `${s.name}.png`;
       await page.screenshot({ path: `${out}/${name}`, clip: { x: 0, y: 0, width: plan.w, height: plan.h } });
     }

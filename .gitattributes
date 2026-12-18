@@ -1,3 +1,6 @@
 output/v4_4x/*.psd filter=lfs diff=lfs merge=lfs -text
 output/live2d/*.psd filter=lfs diff=lfs merge=lfs -text
 output/live2d/**/*.cmo3 filter=lfs diff=lfs merge=lfs -text
+
+output/live2d/Editor/*.cmo3.* -text -diff
+output/live2d/Editor/assemble.cmd text eol=crlf

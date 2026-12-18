@@ -117,6 +117,12 @@ def main():
     src, backhair_dir, out = sys.argv[1:4]
     os.makedirs(out, exist_ok=True)
     psd = PSDImage.open(src)
+    global BOX, JAW_ROWS, NECK_PROBE, OUTLINE_REACH, SIDE_REACH, EARRING_REACH
+    scale = psd.width / 3120.0
+    def scaled(v):
+        return tuple(round(k * scale) for k in v)
+    BOX, JAW_ROWS, NECK_PROBE = map(scaled, (BOX, JAW_ROWS, NECK_PROBE))
+    OUTLINE_REACH, SIDE_REACH, EARRING_REACH = scaled((7, 5, 5))
     layers = list(psd)
     names = [l.name for l in layers]
     assert len(set(names)) == len(names), "layer names must be unique"
@@ -217,7 +223,7 @@ def main():
         a = px[k][..., 3]
         dist = cv2.distanceTransform((a <= 0.5).astype(np.uint8), cv2.DIST_L2, 5)
         near = (dist <= 2) | ((dist <= reach) & residue)
-        return (a < 0.98) & near & lower_ok & (ys >= 1100)
+        return (a < 0.98) & near & lower_ok & (ys >= 1100 * scale)
 
     side = {idx[s] for s in SIDE_HAIR}
     for k, reach in ((f, OUTLINE_REACH), (n, OUTLINE_REACH)) + tuple((s, SIDE_REACH) for s in sorted(side)):

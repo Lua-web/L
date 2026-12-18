@@ -151,7 +151,13 @@ def main():
         psd.remove(group)
     for layer in leaves:
         psd.append(layer)
-    psd.save(dst)
+    # Build intermediates are read layer-by-layer, without compositing a 45MP preview.
+    if os.environ.get("RIG_LAYERS_ONLY") == "1":
+        psd._update_record()
+        with open(dst, "wb") as fp:
+            psd._record.write(fp)
+    else:
+        psd.save(dst)
     names = [l.name for l in PSDImage.open(dst).descendants() if not l.is_group()]
     print("saved", dst, "layers", len(names), "renamed", renamed)
     print(" | ".join(names))

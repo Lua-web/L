@@ -2,3 +2,7 @@
 /work
 __pycache__/
 *.pyc
+
+/output/live2d/Editor/Amane_Lua.cmo3
+/output/3d/*.blend[0-9]*
+/node_modules/

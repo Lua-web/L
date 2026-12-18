@@ -5,14 +5,10 @@
 // full values: io.github.psd2live.document.RigTuning), so this builds the same PipelineConfig the CLI builds,
 // with --tune id=value applied, and runs the same pipeline: the PSD is read, the rig is built, then exported.
 // Between the build and the export it can change the built rig's keyforms:
-//   --neck-follow  the neck's Angle Z keyforms made again. PSD2Live's face.neck turns the neck the other way from
-//                  the head (the chin goes one way, the neck under it the other), and over the whole neck layer,
-//                  which here holds the shoulders and the top of the chest too. Made again, the neck behind the face
-//                  turns with the face about the face's own centre of rotation, and that turn fades out down to the
-//                  top of the neckwear (the choker), so the choker, the shoulders and the chest stay put.
+//   --neck-follow  coordinate the head roll, hair roots and 27 neck poses for yaw, pitch and roll.
 //   --jaw-scale K  the jaw drop of the face on Mouth Open Y (PSD2Live's mouth.jaw, 15% of the mouth's opening,
 //                  30% at most) times K.
-// Without --tune and these the files are the CLI's.
+// The atlas budget, mesh spacing and silhouette settings are tuned for the 4x canvas.
 //
 // Run from a PSD2Live checkout built with `./gradlew writeRunArgs` (JDK 25), with its class path minus the
 // main class (build/run/jvm.args without its last line) in an args file:
@@ -32,6 +28,9 @@ import io.github.psd2live.i18n.AppLanguage;
 import io.github.psd2live.i18n.I18n;
 import io.github.psd2live.rig.eval.CpuDeformationEvaluator;
 import io.github.psd2live.rig.model.KeyformCell;
+import io.github.psd2live.rig.model.KeyformAxis;
+import io.github.psd2live.rig.model.RotationPivotForm;
+import io.github.psd2live.rig.model.WarpLatticeForm;
 import io.github.psd2live.rig.model.KeyformGrid;
 import io.github.psd2live.rig.model.MeshDeltaForm;
 import io.github.psd2live.rig.model.PuppetModel;
@@ -83,10 +82,11 @@ public class Psd2LiveTuned {
 		RigTuning tuning = new RigTuning();
 		for (var e : tune.entrySet()) tuning = tuning.with(e.getKey(), e.getValue());
 
-		// The CLI's PipelineConfig (HeadlessMain), every other field at its default.
+		// Apply the v4_4x defaults to the CLI pipeline.
 		Map<String, Object> values = new HashMap<>();
 		values.put("atlasSize", 4096);
-		values.put("meshSpacing", 64);
+		values.put("atlasBudget",new io.github.psd2live.document.AtlasBudget(4096,8,6));
+		values.put("meshSpacing", 74);
 		values.put("meshUnits", MeshUnits.DOCUMENT);
 		values.put("meshWrap", 0f);
 		values.put("headTurnStrength", head);
@@ -94,8 +94,8 @@ public class Psd2LiveTuned {
 		values.put("rigTuning", tuning);
 		values.put("meshOnly", false);
 		values.put("generateDeformers", true);
-		values.put("seeThroughBrows", true);
-		values.put("seeThroughEyes", true);
+		values.put("seeThroughBrows", false);
+		values.put("seeThroughEyes", false);
 		values.put("seeThroughOpacity", 0.5f);
 		values.put("exportMotions", true);
 		values.put("generatePhysics", true);
@@ -123,7 +123,7 @@ public class Psd2LiveTuned {
 		if (neckFollow || jawScale != 1f) {
 			Object puppet = model.getRig().getPuppet();
 			report("built", puppet);
-			if (neckFollow) puppet = neckFollow(puppet);
+			if (neckFollow) puppet = neckFollow(balanceHead(puppet));
 			if (jawScale != 1f) puppet = scaleJaw(puppet, jawScale);
 			report("fixed", puppet);
 			BuiltRig rig = (BuiltRig) copy(model.getRig(), Map.of("puppet", puppet));
@@ -148,14 +148,61 @@ public class Psd2LiveTuned {
 
 	// ---- the neck ---------------------------------------------------------------------------------------------
 
-	/**
-	 * The neck's Angle Z keyforms, made again. The evaluator's world is the canvas with y up (world y = -canvas y).
-	 * At each Angle Z key the face turns by an angle about a centre (both read off the evaluated face); a neck
-	 * vertex turns about the same centre by that angle times w, w = 1 at the top of the neck layer (behind the face)
-	 * and 0 at the top of the neckwear over the neck, smoothstep between, so the neck bends into the still choker.
-	 * The turn is written as a delta in the neck's parent space, which at rest maps to the world by a scale and an
-	 * offset per axis (fitted; the residual is printed).
-	 */
+	static Object balanceHead(Object puppet) {
+		// Keep roll around the authored head pivot. Drive only the tilt component,
+		// retaining the rest angle, body lean and proportions in every grid cell.
+		List<Object> out = new ArrayList<>();
+		int rotated = 0;
+		for (Object d : (List<?>) prop(puppet, "deformers")) {
+			String id = raw(prop(d, "id"));
+			if (id.equals("DeformHeadRotation")) {
+				@SuppressWarnings("unchecked")
+				var grid = (KeyformGrid<RotationPivotForm>) prop(d, "geometryGrid");
+				int axis = axisOf(grid, "ParamAngleZ");
+				var byKey = new HashMap<String,RotationPivotForm>();
+				for (var c : grid.getCells()) byKey.put(Arrays.toString(c.getCoordinate()),c.getForm());
+				var cells = new ArrayList<KeyformCell<RotationPivotForm>>();
+				for (var c : grid.getCells()) {
+					int[] at = c.getCoordinate().clone();
+					at[axis] = 1;
+					var base = byKey.get(Arrays.toString(at));
+					var f = c.getForm();
+					float angle = base.getAngle() + .47f * (f.getAngle() - base.getAngle());
+					cells.add(new KeyformCell<>(c.getCoordinate().clone(),new RotationPivotForm(
+							f.getOriginX(),f.getOriginY(),angle,f.getScale())));
+				}
+				d = copy(d,Map.of("geometryGrid",new KeyformGrid<>(grid.getAxes(),cells)));
+				rotated++;
+			} else if (id.equals("DeformHairFrontFollow") || id.equals("DeformHairBackFollow")) {
+				// Let the shared parent drive the crown. Taper the relative parallax
+				// near the accessories. Keep the lower hair's counter-rotation.
+				@SuppressWarnings("unchecked")
+				var g = (KeyformGrid<WarpLatticeForm>) prop(d, "geometryGrid");
+				int x = axisOf(g,"ParamAngleX"), y = axisOf(g,"ParamAngleY");
+				var map = new HashMap<String,float[]>();
+				for (var c : g.getCells()) map.put(Arrays.toString(c.getCoordinate()), c.getForm().getControlPoints());
+				var cells = new ArrayList<KeyformCell<WarpLatticeForm>>();
+				int cols = (int)prop(d,"columns") + 1, rows = (int)prop(d,"rows");
+				for (var c:g.getCells()) {
+					int[] at = c.getCoordinate().clone();
+					at[x]=at[y]=1;
+					float[] base = map.get(Arrays.toString(at)), p = c.getForm().getControlPoints().clone();
+					for (int i=0; i<p.length; i++) {
+						float u = (i/2/cols)/(float)rows;
+						p[i] = base[i]+(p[i]-base[i])*(.16f+.43f*smooth((u-.20f)/.65f));
+					}
+					cells.add(new KeyformCell<>(c.getCoordinate().clone(), new WarpLatticeForm(p)));
+				}
+				d=copy(d,Map.of("geometryGrid",new KeyformGrid<>(g.getAxes(),cells)));
+			}
+			out.add(d);
+		}
+		if (rotated!=1) throw new IllegalStateException("Missing head rotation");
+		return copy(puppet,Map.of("deformers",out));
+	}
+
+	// Evaluate the actual face at each joint pose. Use a weighted translation
+	// at the mandible plus the local tilt, then taper into a fixed collar.
 	static Object neckFollow(Object puppet) throws Exception {
 		var model = (PuppetModel) puppet;
 		var eval = new CpuDeformationEvaluator();
@@ -198,35 +245,48 @@ public class Psd2LiveTuned {
 			if (!(collar > top + 32)) throw new IllegalStateException("no neckwear below the top of the neck");
 			System.out.printf("neck follow: parent-space fit residual %.2f px; neck x %.0f..%.0f; full turn above y %.0f, "
 					+ "none below y %.0f (the neckwear); chin y %.0f%n", residual, left, right, top, collar, chin);
-			float[] keys = grid.getAxes().get(axis).getKeys();
-			int zero = -1;
-			for (int k = 0; k < keys.length; k++) if (keys[k] == 0f) zero = k;
-			Map<Integer, double[]> turns = new HashMap<>();
-			for (int k = 0; k < keys.length; k++) if (k != zero) {
-				double[] t = rigid(face, world(eval, model, Map.of("ParamAngleZ", keys[k])).get(FACE));
-				turns.put(k, t);
-				System.out.printf("  Angle Z %+.0f: the face turns %+.2f deg about (%.0f, %.0f)%n", keys[k], Math.toDegrees(t[0]), t[1], -t[2]);
-			}
-			Map<String, float[]> byCoordinate = new HashMap<>();
-			for (var c : grid.getCells()) byCoordinate.put(Arrays.toString(c.getCoordinate()), c.getForm().getPositionDeltas());
-			List<KeyformCell<MeshDeltaForm>> cells = new ArrayList<>();
-			for (var c : grid.getCells()) {
-				int k = c.getCoordinate()[axis];
-				if (k == zero) { cells.add(c); continue; }
-				int[] atRest = c.getCoordinate().clone();
-				atRest[axis] = zero;
-				float[] v = byCoordinate.get(Arrays.toString(atRest)).clone();
-				double[] t = turns.get(k);
-				for (int i = 0; i < n; i++) {
-					double w = 1 - smooth((-world[2 * i + 1] - top) / (collar - top));
-					double a = t[0] * w, cos = Math.cos(a), sin = Math.sin(a);
-					double dx = world[2 * i] - t[1], dy = world[2 * i + 1] - t[2];
-					v[2 * i] += (float) ((t[1] + cos * dx - sin * dy - world[2 * i]) / fit[1]);
-					v[2 * i + 1] += (float) ((t[2] + sin * dx + cos * dy - world[2 * i + 1]) / fit[3]);
+			var axes = new ArrayList<KeyformAxis>();
+			for (Object deform : (List<?>)prop(puppet,"deformers")) {
+				if (raw(prop(deform,"id")).equals("DeformHeadContainer")) {
+					var hg = (KeyformGrid<?>)prop(deform,"geometryGrid");
+					axes.add(hg.getAxes().get(axisOf(hg,"ParamAngleX")));
+					axes.add(hg.getAxes().get(axisOf(hg,"ParamAngleY")));
 				}
-				cells.add(new KeyformCell<>(c.getCoordinate().clone(), new MeshDeltaForm(v)));
 			}
-			out.add(copy(d, Map.of("geometryGrid", new KeyformGrid<>(grid.getAxes(), cells))));
+			axes.add(grid.getAxes().get(axis));
+			if (axes.size()!=3 || grid.getAxes().size()!=1 || residual>1) throw new IllegalStateException("Neck frame");
+			float[] neutral = grid.getCells().stream().filter(c -> c.getCoordinate()[0]==1)
+					.findFirst().orElseThrow().getForm().getPositionDeltas();
+			List<KeyformCell<MeshDeltaForm>> cells = new ArrayList<>();
+			double centerX=(left+right)*.5;
+			double unit = model.getCanvasWidth()/3120.;
+			for (int iz=0; iz<3; iz++) for (int iy=0; iy<3; iy++) for (int ix=0; ix<3; ix++) {
+				final int[] at = {ix,iy,iz};
+				var pose = new HashMap<String,Float>();
+				for (int a=0; a<3; a++) pose.put(raw(prop(axes.get(a),"parameterId")),axes.get(a).getKeys()[at[a]]);
+				float[] moved = world(eval,model,pose).get(FACE);
+				double th = Math.toRadians(rotation(face,moved));
+				double tx=0,ty=0,total=0;
+				for (int i=0;i<face.length;i+=2) {
+					double w = Math.exp(-Math.pow((face[i]-centerX)/(122*unit),2)-Math.pow((face[i+1]+chin)/(85*unit),2));
+					total+=w; tx+=w*(moved[i]-face[i]); ty+=w*(moved[i+1]-face[i+1]);
+				}
+				tx/=total; ty/=total;
+				float[] v=neutral.clone();
+				for (int i=0;i<n;i++) {
+					double x=world[2*i]-centerX, y=world[2*i+1]+chin;
+					double w=1-smooth((float)((-world[2*i+1] - top) / (collar-top)));
+					// Vertical change is bounded so that adjacent rows cannot cross at a nod.
+					double a=th*.26*w;
+					double dx = 66*unit*Math.tanh(tx/(84*unit))*w + (Math.cos(a)-1)*x-Math.sin(a)*y;
+					double dy = 19*unit*Math.tanh(ty/(38*unit))*w + Math.sin(a)*x+(Math.cos(a)-1)*y;
+					v[2*i]+=(float)(dx/fit[1]);
+					v[2*i+1]+=(float)(dy/fit[3]);
+				}
+				cells.add(new KeyformCell<>(at,new MeshDeltaForm(v)));
+			}
+			out.add(copy(d,Map.of("geometryGrid",new KeyformGrid<>(axes,cells))));
+			System.out.println("Neck XYZ forms: "+cells.size());
 			changed++;
 		}
 		if (changed != 1) throw new IllegalStateException(NECK + " has no Angle Z keyforms");
@@ -236,19 +296,32 @@ public class Psd2LiveTuned {
 	// ---- the jaw ----------------------------------------------------------------------------------------------
 
 	/** Drawables keyed on Mouth Open Y alone (the face's jaw drop; the mouth's own parts have more axes): drop x k. */
-	static Object scaleJaw(Object puppet, float k) {
+	static Object scaleJaw(Object puppet, float k) throws Exception {
+		PuppetModel model = (PuppetModel)puppet;
+		float[] face = world(new CpuDeformationEvaluator(),model,Map.of()).get(FACE);
+		float chin=Float.POSITIVE_INFINITY, mid=0;
+		for(int i=1;i<face.length;i+=2) if(face[i]<chin) {chin=face[i];mid=face[i-1];}
+		float unit=model.getCanvasWidth()/3120f;
 		List<Object> out = new ArrayList<>();
 		int changed = 0;
 		for (Object d : (List<?>) prop(puppet, "drawables")) {
 			@SuppressWarnings("unchecked")
 			var grid = (KeyformGrid<MeshDeltaForm>) prop(d, "geometryGrid");
-			if (grid == null || grid.getAxes().size() != 1 || axisOf(grid, "ParamMouthOpenY") != 0) { out.add(d); continue; }
+			if (!FACE.equals(raw(prop(d,"id"))) || grid == null || grid.getAxes().size() != 1 || axisOf(grid, "ParamMouthOpenY") != 0) { out.add(d); continue; }
 			float[] keys = grid.getAxes().get(0).getKeys(), rest = null;
 			for (var c : grid.getCells()) if (keys[c.getCoordinate()[0]] == 0f) rest = c.getForm().getPositionDeltas();
 			List<KeyformCell<MeshDeltaForm>> cells = new ArrayList<>();
 			for (var c : grid.getCells()) {
 				float[] v = c.getForm().getPositionDeltas().clone();
-				for (int i = 0; i < v.length; i++) v[i] = rest[i] + (v[i] - rest[i]) * k;
+				for (int i=0;i<v.length;i+=2) {
+					// Preserve the cheek line and ears. Only the lower mandible
+					// takes the full opening, blending towards the hinge.
+					float jaw=smooth(1f - (face[i+1]-chin)/(185*unit));
+					float side=smooth(1f - Math.abs(face[i]-mid)/(290*unit));
+					float gain=1+(k-1)*jaw*(.66f+.34f*side);
+					v[i]=rest[i]+(v[i]-rest[i])*gain;
+					v[i+1]=rest[i+1]+(v[i+1]-rest[i+1])*gain;
+				}
 				cells.add(new KeyformCell<>(c.getCoordinate().clone(), new MeshDeltaForm(v)));
 			}
 			out.add(copy(d, Map.of("geometryGrid", new KeyformGrid<>(grid.getAxes(), cells))));

@@ -534,7 +534,7 @@
 			"Name": "Body"
 		},
 		{
-			"Id": "m32_shared_part_PartHeadAccessories_6153349976",
+			"Id": "m30_shared_part_PartHeadAccessories_b603dae367",
 			"Name": "Head Accessories"
 		}
 	],
@@ -916,34 +916,6 @@
 		{
 			"Id": "ArtMeshBackHairR4",
 			"Name": "뒷머리_바깥_하_r"
-		},
-		{
-			"Id": "ArtMeshEyebrowL_SeeThrough",
-			"Name": "눈썹_l (through bangs)"
-		},
-		{
-			"Id": "ArtMeshEyebrowR_SeeThrough",
-			"Name": "눈썹_r (through bangs)"
-		},
-		{
-			"Id": "ArtMeshFrontHair2_SeeThrough",
-			"Name": "앞머리_중앙 (through bangs)"
-		},
-		{
-			"Id": "ArtMeshFrontHairL_SeeThrough",
-			"Name": "앞머리_1_l (through bangs)"
-		},
-		{
-			"Id": "ArtMeshFrontHairL2_SeeThrough",
-			"Name": "앞머리_2_l (through bangs)"
-		},
-		{
-			"Id": "ArtMeshFrontHairR_SeeThrough",
-			"Name": "앞머리_1_r (through bangs)"
-		},
-		{
-			"Id": "ArtMeshFrontHairR2_SeeThrough",
-			"Name": "앞머리_2_r (through bangs)"
 		}
 	]
 }
