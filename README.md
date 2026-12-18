@@ -4,7 +4,7 @@
 |---|---|
 | `source/` | 원본 일러스트(960×1280), 참고 시트 3장, 하반신을 붙인 전신 소스(960×2640, `05_…`), 하반신 의상을 가져온 전신 그림(`06_…`) |
 | `prompt/Amane_Lua_PSD_parts_prompt.md` | 하반신 추가 → 배경 분리 → 업스케일 → 파츠 분리 PSD 작업 프롬프트(규격·레이어 목록·검수 기준) |
-| `prompt/Amane_Lua_Live2D_prompt.md` | 파츠 PSD → Live2D 리깅(뒷머리 밑칠, 턱 · 목 · 귀걸이 이음매, PSD2Live 자동 리깅 + 세부값 조정, 공식 Cubism Core 검증) 작업 프롬프트와 실행 기록 |
+| `prompt/Amane_Lua_Live2D_prompt.md` | 파츠 PSD → Live2D 리깅(뒷머리 밑칠, 턱 · 목 · 귀걸이 이음매, PSD2Live 자동 리깅 + 세부값 조정 · 목 기울기 · 턱 벌림 키폼 수정, 공식 Cubism Core 검증) 작업 프롬프트와 실행 기록 |
 | `scripts/` | 프롬프트를 실행하는 구현 (`download_models.sh` → `run_all.sh`, Live2D는 `run_live2d.sh` · PSD2Live 드라이버 `psd2live/` · 검증 도구 `live2d_check/`) |
 | `output/live2d/` | Live2D 모델: `Amane_Lua_rig/Amane_Lua_rig.model3.json`(moc3 · 텍스처 4096×4 · 물리 · 모션 5 · 표정 7 · VTube Studio 설정 · Cubism Editor용 cmo3), 리그용 PSD, 공식 Core로 그린 확인 영상. 리그용 PSD와 cmo3는 **Git LFS** |
 | `output/v4/` | 결과(전신): 파츠 분리 PSD(3120×8160, 87파츠 — 머리카락 21조각, 스커트 7: 앞판·옆자락·속·뒷자락 좌우, 하반신 20: 긴 뒷자락은 좌우 겉감·안감 + 금사슬 둘, 발목 리본·앞코 장식 좌우 + 가터 별 장식은 따로), 업스케일, 컷아웃, 검수 시트. 내용은 프롬프트 문서의 "v4 하반신 추가", 허리 아래(물결치며 흘러내리는 시스루 뒷자락 + 별 장식 금사슬, 발목 커프스·엇갈린 리본·흰 플랫폼 펌프스)를 전신 그림(`source/06`)에서 옮겨 온 내용은 "v4 하반신 의상 수정" |
