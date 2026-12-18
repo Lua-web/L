@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src ws://127.0.0.1:*">
+<title>아마네 루아 · 모델 점검</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:4vh 18px 60px;max-width:860px;background:#10162c;color:#eff0ff;font:16px/1.65 system-ui,sans-serif}
+header{letter-spacing:3px;color:#dec68c;font-weight:bold}h1{font-size:32px;margin:4px 0 18px}
+section{background:#1a2342;padding:clamp(16px,4vw,32px);border:1px solid #354265;border-radius:20px;margin-bottom:20px}
+h2{margin:0;font-size:21px}p,small{color:#c5c9e3}button,label{display:inline-block;cursor:pointer;font:inherit;font-weight:bold;color:#191d37;background:#c8c1ff;border:none;border-radius:9px;padding:9px 15px;margin-right:6px}
+button:disabled{opacity:.45;cursor:default}input{font:inherit;width:85px;color:white;background:#10162c;border:1px solid #68749a;padding:8px;border-radius:8px}
+output{display:block;color:#93e7d9;margin-top:12px;white-space:pre-line;overflow-wrap:anywhere}
+.bad{color:#ffbdab}table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 2px;border-bottom:1px solid #354265;text-align:right}th:first-child,td:first-child{text-align:left}td:last-child{color:#98e7dd}td.wait{color:#e6c89a}
+</style>
+<header>☾　AMANE LUA　 /　 V4_4X</header><h1>전신 모델 점검</h1>
+<section><h2>01　내보낸 파일 확인</h2>
+<p>배포본은 Live2D 안의 Amane_Lua 폴더를 선택하세요. Cubism Editor에서 다시 내보냈다면 새 폴더를 선택하세요. 각 폴더에는 model3.json이 하나만 있어야 합니다.</p>
+<button id="choose">모델 폴더 선택</button><input id="folder" type="file" webkitdirectory multiple hidden>
+<output id="files" role="status"></output>
+<small>파일 참조와 헤더, 배포본과의 MOC3 일치 여부를 확인합니다. 실제 렌더링과 아틀라스 배치는 뷰어에서 확인하세요.</small></section>
+<section><h2>02　VTube Studio 추적 확인</h2>
+<p>PC에서 배포 모델을 열고 카메라 추적과 플러그인 API를 켜세요. 연결 후 앱에서 Lua Check를 허용하고 고개를 좌우로 돌리고 끄덕이고 기울여 보세요. 양쪽 눈을 깜빡이고 입을 열었다 닫으세요.</p>
+포트 <input id="port" type="number" value="8001" min="1" max="65535" aria-label="API 포트">
+<button id="go">연결</button><button id="stop" disabled>종료</button>
+<output id="state" role="status">연결 대기 중</output>
+<table><thead><tr><th>동작</th><th>입력 변화폭</th><th>모델 변화폭</th><th>상태</th></tr></thead><tbody id="rows"></tbody></table>
+<small>얼굴 인식 중의 최댓값과 최솟값 차이입니다. 각도는 도 단위입니다. 반응이 있어도 동작 방향, 지연, 그림의 이음새는 화면에서 확인하세요. 이 페이지는 같은 PC의 API만 읽으며 카메라 영상이나 인증 정보를 저장하지 않습니다.</small>
+</section>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+function show(id,msg,error=false){el(id).textContent=msg;el(id).className=error?'bad':''}
+el('choose').onclick=()=>{el('folder').value='';el('folder').click()};
+async function verify(list){
+ const map=new Map(Array.from(list,f=>[f.webkitRelativePath,f]));
+ const models=[...map.keys()].filter(k=>k.endsWith('.model3.json'));
+ if(models.length!==1)throw Error('model3.json 파일 '+models.length+'개 발견. 모델 한 개만 선택하세요.');
+ const path=models[0], base=path.slice(0,path.lastIndexOf('/')+1);
+ const refs=JSON.parse(await map.get(path).text()).FileReferences;
+ function get(name){
+  const f=map.get(base+String(name).replace(/^\.\//,''));
+  if(!f?.size)throw Error('누락 또는 빈 파일 · '+name);
+  return f
+ }
+ const moc=get(refs.Moc);
+ if(moc.size<64||await moc.slice(0,4).text()!=='MOC3')throw Error('MOC3 헤더 오류');
+ if(!Array.isArray(refs.Textures)||!refs.Textures.length)throw Error('텍스처 목록 누락');
+ for(const name of refs.Textures){
+  const h=new DataView(await get(name).slice(0,24).arrayBuffer());
+  if(h.getUint32(0)!==0x89504e47||h.getUint32(4)!==0x0d0a1a0a||!h.getUint32(16)||!h.getUint32(20))throw Error('PNG 헤더 오류 · '+name)
+ }
+ const extras=[...['Physics','Pose','DisplayInfo','UserData'].filter(k=>refs[k]).map(k=>refs[k]),
+ ...(refs.Expressions||[]).map(x=>x.File),...Object.values(refs.Motions||{}).flatMap(group=>group.flatMap(x=>x.Sound?[x.File,x.Sound]:[x.File]))];
+ for(const file of extras){const f=get(file);if(file.endsWith('.json'))JSON.parse(await f.text())}
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await moc.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');
+ return '파일 참조 확인 · 텍스처 '+refs.Textures.length+'장 / 부속 파일 '+extras.length+'개\n'+
+ (hash==='d4cf7e81cf0476edb5bf416798e67073c1916166be26997afbbc9209c8de9951'?'배포본과 동일한 MOC3':'배포본과 다른 MOC3 · 새로 내보낸 경우 뷰어에서 동작을 확인하세요.')+
+ (refs.Physics?'':'\n물리 설정 미연결')
+}
+el('folder').onchange=async e=>{
+ el('choose').disabled=true;
+ try{show('files','확인 중…');show('files',await verify(e.target.files))}
+ catch(err){show('files',err.message,true)}finally{el('choose').disabled=false}
+};
+const axes=[
+ ['좌우 회전','FaceAngleX','ParamAngleX',8,6],['끄덕임','FaceAngleY','ParamAngleY',6,3],
+ ['기울임','FaceAngleZ','ParamAngleZ',6,4],['왼눈','EyeOpenLeft','ParamEyeLOpen',.35,.45],
+ ['오른눈','EyeOpenRight','ParamEyeROpen',.35,.45],['입 열기','MouthOpen','ParamMouthOpenY',.25,.3]];
+let stats,frames;
+function reset(){
+ frames=0;stats=axes.map(()=>[[Infinity,-Infinity],[Infinity,-Infinity]]);
+ el('rows').replaceChildren();
+ for(const [name] of axes){
+  const row=el('rows').insertRow();
+  for(const v of [name,'—','—','대기'])row.insertCell().textContent=v;
+  row.cells[3].className='wait';
+ }
+}
+reset();
+function sample(input,output){
+ for(const data of [input,output])if(data.modelID!=='d2293d7a4ceba9a5a5ef87f5ea3eab97')
+  throw Error('배포된 Amane_Lua 모델을 선택하고 다시 연결하세요.');
+ const values=[input.defaultParameters,output.parameters].map(a=>new Map(a.map(p=>[p.name,p.value])));
+ axes.forEach(([name,x,y,a,b],i)=>{
+   const cells=el('rows').rows[i].cells;
+   const span=[x,y].map((key,j)=>{
+    const v=values[j].get(key);
+    if(!Number.isFinite(v))throw Error('값을 찾을 수 없습니다 · '+key);
+    const pair=stats[i][j];pair[0]=Math.min(pair[0],v);pair[1]=Math.max(pair[1],v);
+    const delta=pair[1]-pair[0];cells[j+1].textContent=delta.toFixed(2);return delta
+   });
+   const ok=span[0]>=a&&span[1]>=b;
+   cells[3].textContent=ok?'반응 확인':span[0]<a?'입력 대기':'출력 확인 필요';
+   cells[3].className=ok?'':'wait'
+ });
+ show('state','얼굴 인식 중 · '+(++frames)+'회 측정');
+}
+el('go').onclick=async()=>{
+ const port=el('port').valueAsNumber;
+ if(!Number.isInteger(port)||port<1||port>65535)return show('state','포트 번호를 확인하세요.',true);
+ reset();el('go').disabled=true;el('stop').disabled=false;
+ let socket,stopped=false,seq=0;
+ el('stop').onclick=()=>{stopped=true;socket?.close()};
+ try{
+  show('state','로컬 API 연결 중…');
+  socket=new WebSocket('ws://127.0.0.1:'+port);
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('연결 시간 초과')),5000);
+   socket.onopen=()=>{clearTimeout(timer);resolve()};
+   socket.onclose=socket.onerror=()=>{clearTimeout(timer);reject(Error('VTube Studio API 설정과 포트를 확인하세요.'))}
+  });
+  function request(kind,data={},ms=4000){
+   const requestID='lua'+(++seq);
+   return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('응답 시간 초과 · '+kind)),ms);
+    socket.onclose=()=>{clearTimeout(timer);reject(Error('연결이 끊겼습니다.'))};
+    socket.onmessage=e=>{
+     try{
+      const msg=JSON.parse(e.data);
+      if(msg.requestID!==requestID)return;
+      clearTimeout(timer);
+      if(msg.messageType!==kind+'Response')throw Error(msg.data?.message||'API 응답 오류');
+      resolve(msg.data)
+     }catch(err){clearTimeout(timer);reject(err)}
+    };
+    socket.send(JSON.stringify({apiName:'VTubeStudioPublicAPI',apiVersion:'1.0',requestID,messageType:kind+'Request',data}))
+   })
+  }
+  const plugin={pluginName:'Lua Check',pluginDeveloper:'Lua-web'};
+  show('state','VTube Studio의 연결 요청을 허용하세요.');
+  const {authenticationToken}=await request('AuthenticationToken',plugin,60000);
+  const auth=await request('Authentication',{...plugin,authenticationToken});
+  if(!auth.authenticated)throw Error('인증 거절 · '+auth.reason);
+  while(!stopped){
+   if(socket.readyState!==1)throw Error('연결이 끊겼습니다.');
+   if((await request('FaceFound')).found)
+    sample(await request('InputParameterList'),await request('Live2DParameterList'));
+   else show('state','얼굴 인식 대기 중 · 카메라와 추적 상태를 확인하세요.');
+   await new Promise(r=>setTimeout(r,65))
+  }
+ }catch(err){if(!stopped)show('state',err.message,true)}
+ finally{
+  socket?.close();if(stopped)show('state','종료 · '+frames+'회 측정');
+  el('go').disabled=false;el('stop').disabled=true
+ }
+};
+</script></html>

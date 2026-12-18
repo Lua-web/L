@@ -187,22 +187,6 @@
     },
     {
       "Folder": "",
-      "Name": "Cheek Puff",
-      "Input": "CheekPuff",
-      "InputRangeLower": 0.0,
-      "InputRangeUpper": 1.0,
-      "OutputRangeLower": 0.0,
-      "OutputRangeUpper": 1.0,
-      "ClampInput": false,
-      "ClampOutput": true,
-      "UseBlinking": false,
-      "UseBreathing": false,
-      "OutputLive2D": "ParamCheekPuff",
-      "Smoothing": 15,
-      "Minimized": false
-    },
-    {
-      "Folder": "",
       "Name": "Breath",
       "Input": "",
       "InputRangeLower": 0.0,

@@ -7,6 +7,9 @@ axes = {
     'ParamAngleX': (30, 18), 'ParamAngleY': (20, 20), 'ParamAngleZ': (30, 20),
     'ParamBodyAngleX': (5, 32), 'ParamBodyAngleY': (4, 38), 'ParamBodyAngleZ': (4.5, 36),
 }
+# No cheek deformation in the v4_4x runtime. Keep the Editor ID for future art.
+doc['ParameterSettings'] = [p for p in doc['ParameterSettings']
+                            if p['OutputLive2D'] != 'ParamCheekPuff']
 found = set()
 for p in doc['ParameterSettings']:
     output = p['OutputLive2D']
