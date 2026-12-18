@@ -135,7 +135,7 @@ def main():
             parent = layer.parent
             idx = list(parent).index(layer)
             repl = PixelLayer.frompil(img, psd, "hair", entry["top"], entry["left"])
-            set_name(repl, new, "BackHair_" + entry["file"].split(".")[0])
+            set_name(repl, new, entry.get("ascii") or "BackHair_" + entry["file"].split(".")[0])
             parent.remove(layer)
             parent.insert(idx, repl)
             renamed += 1
